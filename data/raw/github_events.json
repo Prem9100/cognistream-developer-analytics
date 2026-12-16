@@ -1,0 +1,12 @@
+[
+    {
+        "event_id": "508a7bb6-1039-4c37-bf5b-d3d3efbdf2a6",
+        "developer_id": "DEV001",
+        "session_id": "SESSION001",
+        "event_type": "commit",
+        "event_timestamp": "2026-12-16T06:38:55.167945+00:00",
+        "source": "GITHUB",
+        "duration_seconds": 300,
+        "metadata": "Mock GitHub commit event"
+    }
+]

@@ -1,0 +1,12 @@
+[
+    {
+        "event_id": "3e153e40-54e0-4a31-a0ce-843e84423296",
+        "developer_id": "DEV001",
+        "session_id": "SESSION001",
+        "event_type": "interruption",
+        "event_timestamp": "2026-12-16T06:38:55.195343+00:00",
+        "source": "SLACK",
+        "duration_seconds": 120,
+        "metadata": "Mock Slack notification interruption"
+    }
+]

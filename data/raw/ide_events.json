@@ -1,0 +1,12 @@
+[
+    {
+        "event_id": "38576498-13c8-446f-8373-1480ab84d0c1",
+        "developer_id": "DEV001",
+        "session_id": "SESSION001",
+        "event_type": "coding",
+        "event_timestamp": "2026-12-16T06:38:55.058667+00:00",
+        "source": "IDE",
+        "duration_seconds": 1800,
+        "metadata": "Mock IDE coding session"
+    }
+]
