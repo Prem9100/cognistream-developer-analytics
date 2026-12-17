@@ -8,5 +8,25 @@
         "source": "SLACK",
         "duration_seconds": 120,
         "metadata": "Mock Slack notification interruption"
+    },
+    {
+        "event_id": "5a44fe29-a34e-4371-beb4-2c233a0efee3",
+        "developer_id": "DEV001",
+        "session_id": "SESSION001",
+        "event_type": "interruption",
+        "event_timestamp": "2026-12-17T12:48:49.317048+00:00",
+        "source": "SLACK",
+        "duration_seconds": 120,
+        "metadata": "Mock Slack notification interruption"
+    },
+    {
+        "event_id": "f8c85d34-c563-4ffb-858d-d2a4146ec651",
+        "developer_id": "DEV001",
+        "session_id": "SESSION001",
+        "event_type": "interruption",
+        "event_timestamp": "2026-12-17T12:49:36.620313+00:00",
+        "source": "SLACK",
+        "duration_seconds": 120,
+        "metadata": "Mock Slack notification interruption"
     }
 ]

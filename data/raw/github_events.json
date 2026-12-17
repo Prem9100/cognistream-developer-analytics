@@ -8,5 +8,25 @@
         "source": "GITHUB",
         "duration_seconds": 300,
         "metadata": "Mock GitHub commit event"
+    },
+    {
+        "event_id": "823cbc09-437c-4a01-9988-e8fac380dec2",
+        "developer_id": "DEV001",
+        "session_id": "SESSION001",
+        "event_type": "commit",
+        "event_timestamp": "2026-12-17T12:48:50.387221+00:00",
+        "source": "GITHUB",
+        "duration_seconds": 300,
+        "metadata": "Mock GitHub commit event"
+    },
+    {
+        "event_id": "e550b6e3-53ab-40d0-8257-b03c05c80a23",
+        "developer_id": "DEV001",
+        "session_id": "SESSION001",
+        "event_type": "commit",
+        "event_timestamp": "2026-12-17T12:49:36.608880+00:00",
+        "source": "GITHUB",
+        "duration_seconds": 300,
+        "metadata": "Mock GitHub commit event"
     }
 ]

@@ -8,5 +8,25 @@
         "source": "IDE",
         "duration_seconds": 1800,
         "metadata": "Mock IDE coding session"
+    },
+    {
+        "event_id": "155bb728-b25e-4a80-93f6-9342a0256150",
+        "developer_id": "DEV001",
+        "session_id": "SESSION001",
+        "event_type": "coding",
+        "event_timestamp": "2026-12-17T12:48:51.507932+00:00",
+        "source": "IDE",
+        "duration_seconds": 1800,
+        "metadata": "Mock IDE coding session"
+    },
+    {
+        "event_id": "be4a6622-eec0-478b-a38f-a23973fadd4f",
+        "developer_id": "DEV001",
+        "session_id": "SESSION001",
+        "event_type": "coding",
+        "event_timestamp": "2026-12-17T12:49:36.653061+00:00",
+        "source": "IDE",
+        "duration_seconds": 1800,
+        "metadata": "Mock IDE coding session"
     }
 ]
