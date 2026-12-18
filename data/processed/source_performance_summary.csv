@@ -1,0 +1,4 @@
+source,total_events,total_duration_seconds,interruption_count,coding_event_count
+GITHUB,11,2739,0,0
+IDE,9,6098,0,3
+SLACK,10,775,5,0

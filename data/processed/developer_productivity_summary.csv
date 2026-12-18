@@ -1,0 +1,6 @@
+developer_id,total_events,total_sessions,total_duration_seconds,coding_duration_seconds,coding_events,interruption_count,context_switch_count,interruption_rate_percent
+DEV001,10,8,2994,1603,1,2,3,20.0
+DEV002,4,4,2704,2154,1,1,1,25.0
+DEV003,7,6,788,0,0,2,1,28.57
+DEV004,2,2,229,0,0,0,0,0.0
+DEV005,7,6,2897,1502,1,0,1,0.0
