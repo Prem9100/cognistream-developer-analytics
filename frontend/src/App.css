@@ -1,4 +1,5 @@
 ﻿.dashboard {
+  width: 100%;
   max-width: 1440px;
   margin: 0 auto;
   padding: 30px 38px;
@@ -9,6 +10,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 20px;
   padding-bottom: 25px;
   border-bottom: 1px solid #e5eaf1;
 }
@@ -27,6 +29,7 @@
   place-items: center;
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
   color: white;
   background: #2563eb;
   border-radius: 10px;
@@ -45,12 +48,15 @@
   gap: 9px;
   color: #64748b;
   font-size: 13px;
+  white-space: nowrap;
 }
 
-.live-indicator {
-  width: 9px;
-  height: 9px;
-  background: #10b981;
+.preview-indicator,
+.sample-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  background: #64748b;
   border-radius: 50%;
 }
 
@@ -80,9 +86,13 @@
 .welcome-description {
   color: #718096;
   font-size: 14px;
+  line-height: 1.6;
 }
 
 .date-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   padding: 10px 14px;
   border: 1px solid #e2e8f0;
   border-radius: 9px;
@@ -100,14 +110,26 @@
 }
 
 .metric-card {
+  min-width: 0;
   min-height: 125px;
   border: 1px solid #e8edf4;
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.metric-card:hover,
+.chart-card:hover,
+.activity-card:hover {
+  box-shadow: 0 5px 18px rgba(15, 23, 42, 0.07);
 }
 
 .metric-card [data-testid="text"] {
   font-size: 13px;
+}
+
+.metric-card [data-testid="metric"] {
+  font-size: clamp(23px, 2.2vw, 30px);
 }
 
 .charts-grid {
@@ -130,14 +152,23 @@
   border: 1px solid #e8edf4;
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+  transition: box-shadow 160ms ease;
+}
+
+.card-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
 .chart {
+  width: 100%;
   height: 280px;
   margin-top: 20px;
 }
 
 .donut-chart {
+  width: 100%;
   height: 250px;
   margin-top: 15px;
 }
@@ -161,6 +192,7 @@
 
 .activity-details {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 4px;
 }
@@ -173,6 +205,7 @@
 .activity-details span {
   color: #64748b;
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .activity-details small,
@@ -183,6 +216,7 @@
 
 .activity-meta {
   display: flex;
+  flex-shrink: 0;
   flex-direction: column;
   align-items: flex-end;
   gap: 7px;
@@ -224,7 +258,11 @@
   font-size: 11px;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
+  .dashboard {
+    padding: 26px 24px;
+  }
+
   .metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -248,18 +286,28 @@
   }
 
   .header-right {
-    display: none;
+    margin-top: 2px;
+  }
+
+  .welcome-section {
+    margin-top: 24px;
   }
 
   .welcome-section h1 {
     font-size: 24px;
   }
 
+  .date-label {
+    white-space: normal;
+  }
+
   .metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
   .metric-card {
+    min-height: 115px;
     padding: 12px;
   }
 
@@ -272,7 +320,48 @@
     padding: 14px;
   }
 
-  .dashboard-footer span {
-    margin-top: 4px;
+  .chart {
+    height: 250px;
+  }
+
+  .donut-chart {
+    height: 230px;
+  }
+
+  .activity-item {
+    align-items: flex-start;
+  }
+
+  .status {
+    font-size: 9px;
+  }
+
+  .dashboard-footer {
+    gap: 7px;
+  }
+}
+
+@media (max-width: 380px) {
+  .metrics-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .activity-item {
+    gap: 8px;
+  }
+
+  .activity-meta {
+    max-width: 115px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

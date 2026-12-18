@@ -69,9 +69,9 @@ function App() {
   return (
     <main className="dashboard">
       <header className="dashboard-header">
-        <div>
+        <div className="brand-section">
           <div className="brand">
-            <div className="brand-icon">C</div>
+            <div className="brand-icon" aria-hidden="true">C</div>
             <span>CogniStream</span>
           </div>
           <p className="header-subtitle">
@@ -80,24 +80,27 @@ function App() {
         </div>
 
         <div className="header-right">
-          <span className="live-indicator"></span>
-          <span>Analytics Overview</span>
+          <span className="preview-indicator" aria-hidden="true"></span>
+          <span>Dashboard Preview</span>
         </div>
       </header>
 
-      <section className="welcome-section">
+      <section className="welcome-section" aria-labelledby="dashboard-title">
         <div>
           <p className="eyebrow">DEVELOPER ANALYTICS</p>
-          <h1>Dashboard Overview</h1>
+          <h1 id="dashboard-title">Dashboard Overview</h1>
           <p className="welcome-description">
             Understand developer focus, activity and interruptions.
           </p>
         </div>
 
-        <div className="date-label">This Week · Sample Data</div>
+        <div className="date-label">
+          <span className="sample-dot" aria-hidden="true"></span>
+          Sample Data · This Week
+        </div>
       </section>
 
-      <section className="metrics-grid">
+      <section className="metrics-grid" aria-label="Developer overview metrics">
         <Card className="metric-card">
           <Text>Total Developer Sessions</Text>
           <Metric>128</Metric>
@@ -123,10 +126,12 @@ function App() {
         </Card>
       </section>
 
-      <section className="charts-grid">
+      <section className="charts-grid" aria-label="Focus and source analytics">
         <Card className="chart-card">
-          <Title>Weekly Focus vs Interruptions</Title>
-          <Text>Daily developer focus hours and interrupted hours</Text>
+          <div className="card-heading">
+            <Title>Weekly Focus vs Interruptions</Title>
+            <Text>Daily developer focus hours and interrupted hours</Text>
+          </div>
 
           <AreaChart
             className="chart"
@@ -141,8 +146,10 @@ function App() {
         </Card>
 
         <Card className="chart-card">
-          <Title>Activity by Source</Title>
-          <Text>Distribution of developer events</Text>
+          <div className="card-heading">
+            <Title>Activity by Source</Title>
+            <Text>Distribution of developer events</Text>
+          </div>
 
           <DonutChart
             className="donut-chart"
@@ -156,10 +163,12 @@ function App() {
         </Card>
       </section>
 
-      <section className="lower-grid">
+      <section className="lower-grid" aria-label="Activity details">
         <Card className="chart-card">
-          <Title>Developer Activity</Title>
-          <Text>Daily activity across different sources</Text>
+          <div className="card-heading">
+            <Title>Developer Activity</Title>
+            <Text>Daily activity across different sources</Text>
+          </div>
 
           <BarChart
             className="chart"
@@ -173,12 +182,17 @@ function App() {
         </Card>
 
         <Card className="activity-card">
-          <Title>Recent Developer Activity</Title>
-          <Text>Latest recorded events</Text>
+          <div className="card-heading">
+            <Title>Recent Developer Activity</Title>
+            <Text>Latest sample events</Text>
+          </div>
 
           <div className="activity-list">
-            {recentActivities.map((item, index) => (
-              <div className="activity-item" key={index}>
+            {recentActivities.map((item) => (
+              <div
+                className="activity-item"
+                key={`${item.developer}-${item.activity}`}
+              >
                 <div className="activity-details">
                   <strong>{item.developer}</strong>
                   <span>{item.activity}</span>
@@ -186,7 +200,11 @@ function App() {
                 </div>
 
                 <div className="activity-meta">
-                  <span className={`status status-${item.status.toLowerCase().replaceAll(" ", "-")}`}>
+                  <span
+                    className={`status status-${item.status
+                      .toLowerCase()
+                      .replaceAll(" ", "-")}`}
+                  >
                     {item.status}
                   </span>
                   <small>{item.time}</small>
@@ -198,7 +216,7 @@ function App() {
       </section>
 
       <footer className="dashboard-footer">
-        CogniStream · Developer Productivity Analytics
+        <span>CogniStream · Developer Productivity Analytics</span>
         <span>Dashboard prototype · Sample data</span>
       </footer>
     </main>
@@ -206,4 +224,3 @@ function App() {
 }
 
 export default App;
-
