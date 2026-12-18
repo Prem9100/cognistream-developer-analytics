@@ -227,3 +227,10 @@ node_modules/
 
 # Airflow runtime logs
 airflow/logs/
+
+# Generated CogniStream event data
+data/raw/*.json
+
+# Airflow generated credentials
+airflow/simple_auth_manager_passwords.json.generated
+
