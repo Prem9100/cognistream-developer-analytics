@@ -20,12 +20,32 @@ REQUIRED_FIELDS = {
     "metadata",
 }
 
+ALLOWED_EVENTS = {
+    "GITHUB": {"commit"},
+    "SLACK": {"interruption"},
+    "IDE": {"coding"},
+}
 
-def extract_mock_event(source, event_type, description, duration_seconds):
+
+def extract_mock_event(
+    source,
+    event_type,
+    description,
+    duration_seconds,
+    **context,
+):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
+    run_id = context["run_id"]
+
+    # Generate a stable ID so retries cannot duplicate this event.
+    stable_id = uuid.uuid5(
+        uuid.NAMESPACE_URL,
+        f"cognistream:{run_id}:{source}",
+    )
+
     event = {
-        "event_id": str(uuid.uuid4()),
+        "event_id": str(stable_id),
         "developer_id": "DEV001",
         "session_id": "SESSION001",
         "event_type": event_type,
@@ -37,19 +57,27 @@ def extract_mock_event(source, event_type, description, duration_seconds):
 
     output_file = OUTPUT_DIR / f"{source.lower()}_events.json"
 
-    # Preserve previously extracted events.
     if output_file.exists():
         with output_file.open("r", encoding="utf-8") as file:
             existing_events = json.load(file)
 
         if not isinstance(existing_events, list):
-            raise ValueError(f"Invalid JSON structure in {output_file}")
+            raise ValueError(f"Invalid JSON structure: {output_file}")
     else:
         existing_events = []
 
+    existing_ids = {
+        item.get("event_id")
+        for item in existing_events
+        if isinstance(item, dict)
+    }
+
+    if event["event_id"] in existing_ids:
+        print(f"Event already exists for {source}. Skipping duplicate.")
+        return
+
     existing_events.append(event)
 
-    # Write to a temporary file before replacing the original.
     temp_file = output_file.with_suffix(".json.tmp")
 
     with temp_file.open("w", encoding="utf-8") as file:
@@ -59,15 +87,15 @@ def extract_mock_event(source, event_type, description, duration_seconds):
 
     print(
         f"Saved {source} event. "
-        f"Total events in file: {len(existing_events)}"
+        f"Total events: {len(existing_events)}"
     )
 
 
 def validate_extracted_events():
-    expected_sources = ["GITHUB", "SLACK", "IDE"]
     total_events = 0
+    all_event_ids = set()
 
-    for source in expected_sources:
+    for source, allowed_types in ALLOWED_EVENTS.items():
         input_file = OUTPUT_DIR / f"{source.lower()}_events.json"
 
         if not input_file.exists():
@@ -80,6 +108,9 @@ def validate_extracted_events():
             raise ValueError(f"No valid events found in {input_file}")
 
         for event in events:
+            if not isinstance(event, dict):
+                raise ValueError(f"Invalid event object in {input_file}")
+
             missing_fields = REQUIRED_FIELDS - set(event.keys())
 
             if missing_fields:
@@ -90,14 +121,40 @@ def validate_extracted_events():
             if event["source"] != source:
                 raise ValueError(f"Incorrect source in {input_file}")
 
+            if event["event_type"] not in allowed_types:
+                raise ValueError(f"Invalid event type in {input_file}")
+
+            if not isinstance(event["duration_seconds"], int):
+                raise ValueError(f"Duration must be an integer in {input_file}")
+
             if event["duration_seconds"] < 0:
-                raise ValueError(f"Invalid duration in {input_file}")
+                raise ValueError(f"Negative duration in {input_file}")
+
+            try:
+                parsed_id = uuid.UUID(event["event_id"])
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError(f"Invalid event ID in {input_file}")
+
+            if str(parsed_id) in all_event_ids:
+                raise ValueError(f"Duplicate event ID: {parsed_id}")
+
+            all_event_ids.add(str(parsed_id))
+
+            try:
+                timestamp = datetime.fromisoformat(
+                    event["event_timestamp"]
+                )
+            except (ValueError, TypeError):
+                raise ValueError(f"Invalid timestamp in {input_file}")
+
+            if timestamp.tzinfo is None:
+                raise ValueError(f"Timestamp must include timezone in {input_file}")
 
         total_events += len(events)
-
         print(f"{source}: {len(events)} valid events")
 
-    print(f"Extraction validation successful. Total events: {total_events}")
+    print(f"Validation successful. Total events: {total_events}")
+    print(f"Unique event IDs: {len(all_event_ids)}")
 
 
 default_args = {
@@ -109,13 +166,13 @@ default_args = {
 
 with DAG(
     dag_id="cognistream_event_extraction",
-    description="Reliable mock GitHub, Slack and IDE event extraction",
+    description="Reliable and idempotent developer event extraction",
     default_args=default_args,
     start_date=datetime(2026, 12, 15, tzinfo=timezone.utc),
     schedule="@daily",
     catchup=False,
     max_active_runs=1,
-    tags=["cognistream", "event-extraction"],
+    tags=["cognistream", "event-extraction", "data-validation"],
 ) as dag:
 
     github_extraction = PythonOperator(
