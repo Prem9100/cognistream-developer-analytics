@@ -34,6 +34,41 @@ const activityData = [
   { day: "Fri", Coding: 20, Slack: 13, GitHub: 11 },
 ];
 
+const metrics = [
+  {
+    label: "Total Developer Events",
+    value: "52",
+    description: "Events stored in ClickHouse",
+    icon: "EV",
+    category: "Data Volume",
+    style: "metric-blue",
+  },
+  {
+    label: "Total Coding Duration",
+    value: "5.6 hrs",
+    description: "Recorded coding activity",
+    icon: "CD",
+    category: "Productivity",
+    style: "metric-green",
+  },
+  {
+    label: "Average Focus Time",
+    value: "52 min",
+    description: "Average uninterrupted session",
+    icon: "FO",
+    category: "Focus",
+    style: "metric-purple",
+  },
+  {
+    label: "Context Switches",
+    value: "7",
+    description: "Detected context changes",
+    icon: "CS",
+    category: "Interruptions",
+    style: "metric-orange",
+  },
+];
+
 const recentActivities = [
   {
     developer: "DEV001",
@@ -100,30 +135,35 @@ function App() {
         </div>
       </section>
 
-      <section className="metrics-grid" aria-label="Developer overview metrics">
-        <Card className="metric-card">
-          <Text>Total Developer Sessions</Text>
-          <Metric>128</Metric>
-          <Text>Across all developers</Text>
-        </Card>
+      <section className="metrics-section" aria-labelledby="metrics-title">
+        <div className="section-heading">
+          <div>
+            <h2 id="metrics-title">Productivity Overview</h2>
+            <p>Key indicators from developer activity data</p>
+          </div>
+          <span className="metrics-count">4 KEY METRICS</span>
+        </div>
 
-        <Card className="metric-card">
-          <Text>Total Coding Hours</Text>
-          <Metric>186.5 hrs</Metric>
-          <Text>Recorded IDE activity</Text>
-        </Card>
+        <div className="metrics-grid">
+          {metrics.map((item) => (
+            <Card className="metric-card" key={item.label}>
+              <div className="metric-card-top">
+                <span className={`metric-icon ${item.style}`} aria-hidden="true">
+                  {item.icon}
+                </span>
+                <span className="metric-category">{item.category}</span>
+              </div>
 
-        <Card className="metric-card">
-          <Text>Average Focus Time</Text>
-          <Metric>52 min</Metric>
-          <Text>Per uninterrupted session</Text>
-        </Card>
+              <Text>{item.label}</Text>
+              <Metric>{item.value}</Metric>
 
-        <Card className="metric-card">
-          <Text>Context Switches</Text>
-          <Metric>347</Metric>
-          <Text>Detected activity switches</Text>
-        </Card>
+              <div className="metric-description">
+                <span className="metric-status-dot" aria-hidden="true"></span>
+                <Text>{item.description}</Text>
+              </div>
+            </Card>
+          ))}
+        </div>
       </section>
 
       <section className="charts-grid" aria-label="Focus and source analytics">

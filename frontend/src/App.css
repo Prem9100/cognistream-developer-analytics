@@ -365,3 +365,155 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Week 2 - Enhanced productivity metric cards */
+
+.metrics-section {
+  margin-bottom: 22px;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 14px;
+}
+
+.section-heading h2 {
+  margin: 0;
+  color: #172033;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.section-heading p {
+  margin: 5px 0 0;
+  color: #718096;
+  font-size: 12px;
+}
+
+.metrics-count {
+  padding: 6px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  color: #64748b;
+  background: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.metric-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 175px;
+  padding: 17px;
+}
+
+.metric-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.metric-icon {
+  display: grid;
+  width: 35px;
+  height: 35px;
+  place-items: center;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.metric-blue {
+  color: #1d4ed8;
+  background: #dbeafe;
+}
+
+.metric-green {
+  color: #047857;
+  background: #d1fae5;
+}
+
+.metric-purple {
+  color: #7e22ce;
+  background: #f3e8ff;
+}
+
+.metric-orange {
+  color: #c2410c;
+  background: #ffedd5;
+}
+
+.metric-category {
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.metric-card [data-testid="text"] {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.metric-card [data-testid="metric"] {
+  color: #172033;
+  font-size: clamp(24px, 2.2vw, 30px);
+  font-weight: 750;
+  letter-spacing: -0.7px;
+}
+
+.metric-description {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: auto;
+}
+
+.metric-status-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #10b981;
+}
+
+.metric-description [data-testid="text"] {
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 450;
+}
+
+@media (max-width: 600px) {
+  .metric-card {
+    min-height: 155px;
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .metric-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .metric-category {
+    font-size: 9px;
+  }
+
+  .section-heading h2 {
+    font-size: 15px;
+  }
+
+  .metrics-count {
+    font-size: 9px;
+  }
+}
