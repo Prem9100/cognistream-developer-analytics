@@ -38,7 +38,6 @@ def extract_mock_event(
 
     run_id = context["run_id"]
 
-    # Generate a stable ID so retries cannot duplicate this event.
     stable_id = uuid.uuid5(
         uuid.NAMESPACE_URL,
         f"cognistream:{run_id}:{source}",
@@ -148,13 +147,71 @@ def validate_extracted_events():
                 raise ValueError(f"Invalid timestamp in {input_file}")
 
             if timestamp.tzinfo is None:
-                raise ValueError(f"Timestamp must include timezone in {input_file}")
+                raise ValueError(
+                    f"Timestamp must include timezone in {input_file}"
+                )
 
         total_events += len(events)
         print(f"{source}: {len(events)} valid events")
 
     print(f"Validation successful. Total events: {total_events}")
     print(f"Unique event IDs: {len(all_event_ids)}")
+
+
+def consolidate_extracted_events():
+    all_events = []
+    all_event_ids = set()
+
+    for source in ALLOWED_EVENTS:
+        input_file = OUTPUT_DIR / f"{source.lower()}_events.json"
+
+        if not input_file.exists():
+            raise FileNotFoundError(f"Missing file: {input_file}")
+
+        with input_file.open("r", encoding="utf-8") as file:
+            events = json.load(file)
+
+        if not isinstance(events, list):
+            raise ValueError(f"Invalid JSON structure: {input_file}")
+
+        for event in events:
+            if not isinstance(event, dict):
+                raise ValueError(f"Invalid event object in {input_file}")
+
+            missing_fields = REQUIRED_FIELDS - set(event.keys())
+            if missing_fields:
+                raise ValueError(
+                    f"Missing fields in {input_file}: {missing_fields}"
+                )
+
+            event_id = event["event_id"]
+
+            if event_id in all_event_ids:
+                raise ValueError(
+                    f"Duplicate event ID during consolidation: {event_id}"
+                )
+
+            all_event_ids.add(event_id)
+            all_events.append(event)
+
+    all_events.sort(
+        key=lambda event: datetime.fromisoformat(
+            event["event_timestamp"]
+        )
+    )
+
+    output_file = OUTPUT_DIR / "all_developer_events.json"
+    temp_file = OUTPUT_DIR / "all_developer_events.json.tmp"
+
+    with temp_file.open("w", encoding="utf-8") as file:
+        json.dump(all_events, file, indent=4)
+
+    temp_file.replace(output_file)
+
+    print("Event consolidation completed successfully.")
+    print(f"GitHub, Slack and IDE events combined: {len(all_events)}")
+    print(f"Unique event IDs: {len(all_event_ids)}")
+    print(f"Output file: {output_file}")
 
 
 default_args = {
@@ -166,13 +223,18 @@ default_args = {
 
 with DAG(
     dag_id="cognistream_event_extraction",
-    description="Reliable and idempotent developer event extraction",
+    description="Reliable developer event extraction, validation and consolidation",
     default_args=default_args,
     start_date=datetime(2026, 12, 15, tzinfo=timezone.utc),
     schedule="@daily",
     catchup=False,
     max_active_runs=1,
-    tags=["cognistream", "event-extraction", "data-validation"],
+    tags=[
+        "cognistream",
+        "event-extraction",
+        "data-validation",
+        "data-consolidation",
+    ],
 ) as dag:
 
     github_extraction = PythonOperator(
@@ -213,4 +275,10 @@ with DAG(
         python_callable=validate_extracted_events,
     )
 
+    consolidate_events = PythonOperator(
+        task_id="consolidate_extracted_events",
+        python_callable=consolidate_extracted_events,
+    )
+
     [github_extraction, slack_extraction, ide_extraction] >> validate_events
+    validate_events >> consolidate_events
