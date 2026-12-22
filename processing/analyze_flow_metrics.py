@@ -1,0 +1,259 @@
+﻿from datetime import timedelta
+from pathlib import Path
+
+import polars as pl
+
+
+INPUT_FILE = Path("data/processed/airflow_cleaned_developer_events.json")
+OUTPUT_DIR = Path("data/processed")
+
+SESSION_REPORT = OUTPUT_DIR / "developer_flow_session_summary.csv"
+DEVELOPER_REPORT = OUTPUT_DIR / "developer_flow_productivity_summary.csv"
+
+REQUIRED_COLUMNS = [
+    "event_id",
+    "developer_id",
+    "session_id",
+    "event_type",
+    "event_timestamp",
+    "source",
+    "duration_seconds",
+    "metadata",
+]
+
+
+def prepare_events(df: pl.DataFrame) -> pl.DataFrame:
+    missing = [column for column in REQUIRED_COLUMNS if column not in df.columns]
+    if missing:
+        raise ValueError(f"Missing required columns: {missing}")
+
+    df = df.with_columns(
+        pl.col("developer_id").cast(pl.String).str.strip_chars(),
+        pl.col("session_id").cast(pl.String).str.strip_chars(),
+        pl.col("event_type").cast(pl.String).str.to_lowercase().str.strip_chars(),
+        pl.col("duration_seconds").cast(pl.Int64, strict=True),
+    )
+
+    if df.schema["event_timestamp"] == pl.String:
+        df = df.with_columns(
+            pl.col("event_timestamp").str.to_datetime(
+                time_zone="UTC",
+                strict=True,
+            )
+        )
+
+    if df.null_count().sum_horizontal()[0] > 0:
+        raise ValueError("Null values found in flow analytics input.")
+
+    if df.filter(pl.col("duration_seconds") < 0).height:
+        raise ValueError("Negative event durations found.")
+
+    if df.filter(
+        ~pl.col("event_type").is_in(["coding", "commit", "interruption"])
+    ).height:
+        raise ValueError("Unsupported event type found.")
+
+    return df.sort("event_timestamp")
+
+
+def calculate_interrupted_coding_seconds(df: pl.DataFrame) -> pl.DataFrame:
+    intervals = {}
+
+    for event in df.to_dicts():
+        if event["event_type"] not in ("coding", "interruption"):
+            continue
+
+        key = (event["developer_id"], event["session_id"])
+        start = event["event_timestamp"]
+        end = start + timedelta(seconds=event["duration_seconds"])
+
+        intervals.setdefault(key, {"coding": [], "interruption": []})
+        intervals[key][event["event_type"]].append((start, end))
+
+    results = []
+
+    for (developer_id, session_id), groups in intervals.items():
+        overlaps = []
+
+        for coding_start, coding_end in groups["coding"]:
+            for interruption_start, interruption_end in groups["interruption"]:
+                overlap_start = max(coding_start, interruption_start)
+                overlap_end = min(coding_end, interruption_end)
+
+                if overlap_end > overlap_start:
+                    overlaps.append((overlap_start, overlap_end))
+
+        overlaps.sort()
+        merged = []
+
+        for start, end in overlaps:
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (
+                    merged[-1][0],
+                    max(merged[-1][1], end),
+                )
+            else:
+                merged.append((start, end))
+
+        interrupted_seconds = sum(
+            (end - start).total_seconds()
+            for start, end in merged
+        )
+
+        results.append({
+            "developer_id": developer_id,
+            "session_id": session_id,
+            "interrupted_coding_seconds": int(interrupted_seconds),
+        })
+
+    if not results:
+        return pl.DataFrame(
+            schema={
+                "developer_id": pl.String,
+                "session_id": pl.String,
+                "interrupted_coding_seconds": pl.Int64,
+            }
+        )
+
+    return pl.DataFrame(results)
+
+
+def build_flow_metrics(df: pl.DataFrame):
+    df = prepare_events(df)
+
+    if df.is_empty():
+        raise ValueError("No events available for flow analytics.")
+
+    session_summary = (
+        df.group_by(["developer_id", "session_id"])
+        .agg(
+            (pl.col("event_type") == "coding").sum().alias("coding_events"),
+            (pl.col("event_type") == "interruption").sum().alias(
+                "interruption_count"
+            ),
+            (pl.col("event_type") == "commit").sum().alias("commit_count"),
+            pl.when(pl.col("event_type") == "coding")
+            .then(pl.col("duration_seconds"))
+            .otherwise(0)
+            .sum()
+            .alias("coding_duration_seconds"),
+            pl.when(pl.col("event_type") == "interruption")
+            .then(pl.col("duration_seconds"))
+            .otherwise(0)
+            .sum()
+            .alias("interruption_duration_seconds"),
+        )
+    )
+
+    overlap_df = calculate_interrupted_coding_seconds(df)
+
+    session_summary = session_summary.join(
+        overlap_df,
+        on=["developer_id", "session_id"],
+        how="left",
+    ).with_columns(
+        pl.col("interrupted_coding_seconds").fill_null(0)
+    )
+
+    session_summary = session_summary.with_columns(
+        (
+            pl.col("coding_duration_seconds")
+            - pl.col("interrupted_coding_seconds")
+        ).clip(lower_bound=0).alias("uninterrupted_coding_seconds")
+    )
+
+    session_summary = session_summary.with_columns(
+        pl.when(pl.col("coding_duration_seconds") > 0)
+        .then(
+            (
+                pl.col("uninterrupted_coding_seconds")
+                / pl.col("coding_duration_seconds")
+                * 100
+            ).round(2)
+        )
+        .otherwise(0.0)
+        .alias("focus_ratio_percent")
+    )
+
+    session_summary = session_summary.with_columns(
+        pl.when(pl.col("coding_duration_seconds") > 0)
+        .then(
+            (
+                pl.col("interruption_count")
+                / (pl.col("coding_duration_seconds") / 3600)
+            ).round(2)
+        )
+        .otherwise(0.0)
+        .alias("context_switches_per_coding_hour")
+    ).sort(["developer_id", "session_id"])
+
+    developer_summary = (
+        session_summary.group_by("developer_id")
+        .agg(
+            pl.len().alias("total_sessions"),
+            pl.col("coding_events").sum(),
+            pl.col("interruption_count").sum(),
+            pl.col("commit_count").sum(),
+            pl.col("coding_duration_seconds").sum(),
+            pl.col("interruption_duration_seconds").sum(),
+            pl.col("interrupted_coding_seconds").sum(),
+            pl.col("uninterrupted_coding_seconds").sum(),
+        )
+        .with_columns(
+            pl.when(pl.col("coding_duration_seconds") > 0)
+            .then(
+                (
+                    pl.col("uninterrupted_coding_seconds")
+                    / pl.col("coding_duration_seconds")
+                    * 100
+                ).round(2)
+            )
+            .otherwise(0.0)
+            .alias("focus_ratio_percent")
+        )
+        .with_columns(
+            pl.when(pl.col("coding_duration_seconds") > 0)
+            .then(
+                (
+                    pl.col("interruption_count")
+                    / (pl.col("coding_duration_seconds") / 3600)
+                ).round(2)
+            )
+            .otherwise(0.0)
+            .alias("context_switches_per_coding_hour")
+        )
+        .sort("developer_id")
+    )
+
+    return session_summary, developer_summary
+
+
+def main():
+    if not INPUT_FILE.exists():
+        raise FileNotFoundError(f"Input dataset not found: {INPUT_FILE}")
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    df = pl.read_json(INPUT_FILE)
+    sessions, developers = build_flow_metrics(df)
+
+    sessions.write_csv(SESSION_REPORT)
+    developers.write_csv(DEVELOPER_REPORT)
+
+    print("COGNISTREAM - ADVANCED FLOW ANALYTICS")
+    print("=" * 55)
+    print("Events analyzed:", df.height)
+
+    print("\nSESSION FLOW METRICS")
+    print(sessions)
+
+    print("\nDEVELOPER PRODUCTIVITY METRICS")
+    print(developers)
+
+    print("\nGenerated reports:")
+    print(SESSION_REPORT)
+    print(DEVELOPER_REPORT)
+
+
+if __name__ == "__main__":
+    main()
