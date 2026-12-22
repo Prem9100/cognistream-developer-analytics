@@ -69,6 +69,50 @@ const metrics = [
   },
 ];
 
+// ClickHouse preview snapshot from the advanced SQL views.
+const developerFlowData = [
+  {
+    developer: "DEV001",
+    sessions: 2,
+    interruptions: 7,
+    focusRatio: 90.64,
+    uninterruptedSeconds: 12874,
+    contextSwitches: 1.77,
+  },
+  {
+    developer: "DEV002",
+    sessions: 2,
+    interruptions: 0,
+    focusRatio: 100,
+    uninterruptedSeconds: 4554,
+    contextSwitches: 0,
+  },
+  {
+    developer: "DEV005",
+    sessions: 1,
+    interruptions: 0,
+    focusRatio: 100,
+    uninterruptedSeconds: 1502,
+    contextSwitches: 0,
+  },
+];
+
+const focusComparison = developerFlowData.map((item) => ({
+  developer: item.developer,
+  "Focus Ratio": item.focusRatio,
+}));
+
+const hourlyInterruptions = [
+  { hour: "02:00", Interruptions: 1 },
+  { hour: "05:00", Interruptions: 2 },
+  { hour: "06:00", Interruptions: 1 },
+  { hour: "10:00", Interruptions: 1 },
+  { hour: "12:00", Interruptions: 4 },
+  { hour: "13:00", Interruptions: 1 },
+  { hour: "14:00", Interruptions: 1 },
+  { hour: "21:00", Interruptions: 1 },
+];
+
 const recentActivities = [
   {
     developer: "DEV001",
@@ -99,6 +143,10 @@ const recentActivities = [
     status: "Context Switch",
   },
 ];
+
+function formatDuration(seconds) {
+  return `${(seconds / 3600).toFixed(2)} hrs`;
+}
 
 function App() {
   return (
@@ -203,6 +251,100 @@ function App() {
         </Card>
       </section>
 
+      <section className="flow-section" aria-labelledby="flow-title">
+        <div className="section-heading">
+          <div>
+            <h2 id="flow-title">Advanced Flow-State Analytics</h2>
+            <p>Developer focus and context-switching insights from ClickHouse</p>
+          </div>
+          <span className="preview-tag">CLICKHOUSE PREVIEW</span>
+        </div>
+
+        <div className="flow-grid">
+          <Card className="chart-card">
+            <div className="card-heading">
+              <Title>Developer Focus Ratio</Title>
+              <Text>Percentage of coding time estimated as uninterrupted</Text>
+            </div>
+
+            <BarChart
+              className="chart"
+              data={focusComparison}
+              index="developer"
+              categories={["Focus Ratio"]}
+              colors={["emerald"]}
+              valueFormatter={(value) => `${value}%`}
+              showLegend={false}
+              showGridLines={true}
+              yAxisWidth={45}
+              minValue={0}
+              maxValue={100}
+            />
+          </Card>
+
+          <Card className="chart-card">
+            <div className="card-heading">
+              <Title>Hourly Interruption Trends</Title>
+              <Text>Interruption events grouped by UTC hour</Text>
+            </div>
+
+            <BarChart
+              className="chart"
+              data={hourlyInterruptions}
+              index="hour"
+              categories={["Interruptions"]}
+              colors={["rose"]}
+              showLegend={false}
+              showGridLines={true}
+              yAxisWidth={35}
+            />
+          </Card>
+        </div>
+
+        <Card className="flow-table-card">
+          <div className="card-heading">
+            <Title>Developer Flow-State Summary</Title>
+            <Text>Session-level analytics aggregated by developer</Text>
+          </div>
+
+          <div className="flow-table-wrapper">
+            <table className="flow-table">
+              <thead>
+                <tr>
+                  <th>Developer</th>
+                  <th>Sessions</th>
+                  <th>Interruptions</th>
+                  <th>Focus Ratio</th>
+                  <th>Uninterrupted Time</th>
+                  <th>Switches / Hour</th>
+                </tr>
+              </thead>
+              <tbody>
+                {developerFlowData.map((item) => (
+                  <tr key={item.developer}>
+                    <td><strong>{item.developer}</strong></td>
+                    <td>{item.sessions}</td>
+                    <td>{item.interruptions}</td>
+                    <td>
+                      <span className="focus-value">
+                        {item.focusRatio.toFixed(2)}%
+                      </span>
+                    </td>
+                    <td>{formatDuration(item.uninterruptedSeconds)}</td>
+                    <td>{item.contextSwitches.toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="flow-note">
+            Preview snapshot from ClickHouse. Interruption overlap is an
+            estimated metric and may double-count overlapping interruption
+            intervals.
+          </p>
+        </Card>
+      </section>
+
       <section className="lower-grid" aria-label="Activity details">
         <Card className="chart-card">
           <div className="card-heading">
@@ -257,7 +399,7 @@ function App() {
 
       <footer className="dashboard-footer">
         <span>CogniStream · Developer Productivity Analytics</span>
-        <span>Dashboard prototype · Sample data</span>
+        <span>Dashboard prototype · Preview data</span>
       </footer>
     </main>
   );
