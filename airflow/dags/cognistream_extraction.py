@@ -1,11 +1,15 @@
 ﻿from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import json
+import logging
+import re
 import uuid
 
 from airflow import DAG
 from airflow.operators.python import PythonOperator
 
+
+logger = logging.getLogger("cognistream.pipeline")
 
 OUTPUT_DIR = Path("/opt/airflow/data/raw")
 
@@ -27,6 +31,33 @@ ALLOWED_EVENTS = {
 }
 
 
+def log_task_failure(context):
+    task_instance = context.get("task_instance")
+    exception = context.get("exception")
+
+    task_id = task_instance.task_id if task_instance else "unknown"
+    run_id = context.get("run_id", "unknown")
+
+    if exception:
+        logger.error(
+            "CogniStream task failed | task_id=%s | run_id=%s | error=%s",
+            task_id,
+            run_id,
+            exception,
+            exc_info=(
+                type(exception),
+                exception,
+                exception.__traceback__,
+            ),
+        )
+    else:
+        logger.error(
+            "CogniStream task failed | task_id=%s | run_id=%s",
+            task_id,
+            run_id,
+        )
+
+
 def extract_mock_event(
     source,
     event_type,
@@ -37,6 +68,12 @@ def extract_mock_event(
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     run_id = context["run_id"]
+
+    logger.info(
+        "Starting extraction | source=%s | run_id=%s",
+        source,
+        run_id,
+    )
 
     stable_id = uuid.uuid5(
         uuid.NAMESPACE_URL,
@@ -72,7 +109,11 @@ def extract_mock_event(
     }
 
     if event["event_id"] in existing_ids:
-        print(f"Event already exists for {source}. Skipping duplicate.")
+        logger.warning(
+            "Duplicate extraction skipped | source=%s | event_id=%s",
+            source,
+            event["event_id"],
+        )
         return
 
     existing_events.append(event)
@@ -84,15 +125,20 @@ def extract_mock_event(
 
     temp_file.replace(output_file)
 
-    print(
-        f"Saved {source} event. "
-        f"Total events: {len(existing_events)}"
+    logger.info(
+        "Extraction successful | source=%s | total_events=%s | output=%s",
+        source,
+        len(existing_events),
+        output_file,
     )
 
 
 def validate_extracted_events():
+    logger.info("Starting event validation")
+
     total_events = 0
     all_event_ids = set()
+    source_counts = {}
 
     for source, allowed_types in ALLOWED_EVENTS.items():
         input_file = OUTPUT_DIR / f"{source.lower()}_events.json"
@@ -124,7 +170,9 @@ def validate_extracted_events():
                 raise ValueError(f"Invalid event type in {input_file}")
 
             if not isinstance(event["duration_seconds"], int):
-                raise ValueError(f"Duration must be an integer in {input_file}")
+                raise ValueError(
+                    f"Duration must be an integer in {input_file}"
+                )
 
             if event["duration_seconds"] < 0:
                 raise ValueError(f"Negative duration in {input_file}")
@@ -151,14 +199,26 @@ def validate_extracted_events():
                     f"Timestamp must include timezone in {input_file}"
                 )
 
+        source_counts[source] = len(events)
         total_events += len(events)
-        print(f"{source}: {len(events)} valid events")
 
-    print(f"Validation successful. Total events: {total_events}")
-    print(f"Unique event IDs: {len(all_event_ids)}")
+        logger.info(
+            "Source validation successful | source=%s | events=%s",
+            source,
+            len(events),
+        )
+
+    logger.info(
+        "Validation completed | total_events=%s | unique_ids=%s | sources=%s",
+        total_events,
+        len(all_event_ids),
+        source_counts,
+    )
 
 
 def consolidate_extracted_events():
+    logger.info("Starting event consolidation")
+
     all_events = []
     all_event_ids = set()
 
@@ -179,6 +239,7 @@ def consolidate_extracted_events():
                 raise ValueError(f"Invalid event object in {input_file}")
 
             missing_fields = REQUIRED_FIELDS - set(event.keys())
+
             if missing_fields:
                 raise ValueError(
                     f"Missing fields in {input_file}: {missing_fields}"
@@ -208,22 +269,101 @@ def consolidate_extracted_events():
 
     temp_file.replace(output_file)
 
-    print("Event consolidation completed successfully.")
-    print(f"GitHub, Slack and IDE events combined: {len(all_events)}")
-    print(f"Unique event IDs: {len(all_event_ids)}")
-    print(f"Output file: {output_file}")
+    logger.info(
+        "Consolidation successful | total_events=%s | unique_ids=%s | output=%s",
+        len(all_events),
+        len(all_event_ids),
+        output_file,
+    )
+
+
+def generate_pipeline_report(**context):
+    run_id = context["run_id"]
+
+    logger.info(
+        "Generating pipeline run report | run_id=%s",
+        run_id,
+    )
+
+    source_counts = {}
+    all_events = []
+
+    for source in ALLOWED_EVENTS:
+        input_file = OUTPUT_DIR / f"{source.lower()}_events.json"
+
+        if not input_file.exists():
+            raise FileNotFoundError(f"Missing source file: {input_file}")
+
+        with input_file.open("r", encoding="utf-8") as file:
+            events = json.load(file)
+
+        source_counts[source] = len(events)
+        all_events.extend(events)
+
+    consolidated_file = OUTPUT_DIR / "all_developer_events.json"
+
+    if not consolidated_file.exists():
+        raise FileNotFoundError(
+            f"Missing consolidated file: {consolidated_file}"
+        )
+
+    with consolidated_file.open("r", encoding="utf-8") as file:
+        consolidated_events = json.load(file)
+
+    unique_ids = {
+        event["event_id"]
+        for event in consolidated_events
+    }
+
+    if len(unique_ids) != len(consolidated_events):
+        raise ValueError("Duplicate IDs found in consolidated report data")
+
+    report = {
+        "project": "CogniStream",
+        "run_id": run_id,
+        "report_generated_at": datetime.now(timezone.utc).isoformat(),
+        "status": "SUCCESS",
+        "source_event_counts": source_counts,
+        "total_events": len(consolidated_events),
+        "unique_event_ids": len(unique_ids),
+        "duplicate_event_ids": (
+            len(consolidated_events) - len(unique_ids)
+        ),
+        "consolidated_output": str(consolidated_file),
+        "consolidated_file_exists": consolidated_file.exists(),
+    }
+
+    report_dir = OUTPUT_DIR / "pipeline_reports"
+    report_dir.mkdir(parents=True, exist_ok=True)
+
+    safe_run_id = re.sub(r"[^A-Za-z0-9_.-]", "_", run_id)
+    report_file = report_dir / f"pipeline_report_{safe_run_id}.json"
+    temp_file = report_file.with_suffix(".json.tmp")
+
+    with temp_file.open("w", encoding="utf-8") as file:
+        json.dump(report, file, indent=4)
+
+    temp_file.replace(report_file)
+
+    logger.info(
+        "Pipeline report generated | events=%s | unique_ids=%s | report=%s",
+        report["total_events"],
+        report["unique_event_ids"],
+        report_file,
+    )
 
 
 default_args = {
     "owner": "cognistream",
     "retries": 2,
     "retry_delay": timedelta(minutes=1),
+    "on_failure_callback": log_task_failure,
 }
 
 
 with DAG(
     dag_id="cognistream_event_extraction",
-    description="Reliable developer event extraction, validation and consolidation",
+    description="Monitored developer event extraction, validation and consolidation",
     default_args=default_args,
     start_date=datetime(2026, 12, 15, tzinfo=timezone.utc),
     schedule="@daily",
@@ -234,6 +374,7 @@ with DAG(
         "event-extraction",
         "data-validation",
         "data-consolidation",
+        "monitoring",
     ],
 ) as dag:
 
@@ -280,5 +421,10 @@ with DAG(
         python_callable=consolidate_extracted_events,
     )
 
+    pipeline_report = PythonOperator(
+        task_id="generate_pipeline_report",
+        python_callable=generate_pipeline_report,
+    )
+
     [github_extraction, slack_extraction, ide_extraction] >> validate_events
-    validate_events >> consolidate_events
+    validate_events >> consolidate_events >> pipeline_report
