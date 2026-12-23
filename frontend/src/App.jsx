@@ -102,6 +102,16 @@ const focusComparison = developerFlowData.map((item) => ({
   "Focus Ratio": item.focusRatio,
 }));
 
+const dailyFocusTrend = [
+  { date: "Dec 16", "Focus Ratio": 93.33 },
+  { date: "Dec 17", "Focus Ratio": 95.42 },
+  { date: "Dec 22", "Focus Ratio": 96.39 },
+];
+
+const developerProductivityComparison = developerFlowData.map((item) => ({
+  developer: item.developer,
+  "Uninterrupted Hours": Number((item.uninterruptedSeconds / 3600).toFixed(2)),
+}));
 const hourlyInterruptions = [
   { hour: "02:00", Interruptions: 1 },
   { hour: "05:00", Interruptions: 2 },
@@ -345,7 +355,59 @@ function App() {
         </Card>
       </section>
 
-      <section className="lower-grid" aria-label="Activity details">
+      <section className="day8-section" aria-labelledby="day8-title">
+        <div className="section-heading">
+          <div>
+            <h2 id="day8-title">Daily Productivity Insights</h2>
+            <p>Focus trends and uninterrupted coding time by developer</p>
+          </div>
+          <span className="preview-tag">DAY 8 PREVIEW</span>
+        </div>
+
+        <div className="day8-grid">
+          <Card className="chart-card">
+            <div className="card-heading">
+              <Title>Daily Focus Ratio Trend</Title>
+              <Text>DEV001 focus ratio across recorded dates</Text>
+            </div>
+            <AreaChart
+              className="chart"
+              data={dailyFocusTrend}
+              index="date"
+              categories={["Focus Ratio"]}
+              colors={["emerald"]}
+              valueFormatter={(value) => `${value}%`}
+              showLegend={false}
+              showGridLines={true}
+              minValue={0}
+              maxValue={100}
+            />
+          </Card>
+
+          <Card className="chart-card">
+            <div className="card-heading">
+              <Title>Developer Productivity Comparison</Title>
+              <Text>Uninterrupted coding hours by developer</Text>
+            </div>
+            <BarChart
+              className="chart"
+              data={developerProductivityComparison}
+              index="developer"
+              categories={["Uninterrupted Hours"]}
+              colors={["blue"]}
+              valueFormatter={(value) => `${value} hrs`}
+              showLegend={false}
+              showGridLines={true}
+            />
+          </Card>
+        </div>
+
+        <p className="flow-note">
+          Preview data only. Daily focus trend values shown here are for DEV001.
+        </p>
+      </section>
+
+<section className="lower-grid" aria-label="Activity details">
         <Card className="chart-card">
           <div className="card-heading">
             <Title>Developer Activity</Title>
@@ -406,3 +468,5 @@ function App() {
 }
 
 export default App;
+
+

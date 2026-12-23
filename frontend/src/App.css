@@ -619,3 +619,35 @@
     padding: 11px 10px;
   }
 }
+
+/* Week 2 Day 3 - Daily Productivity Insights */
+
+.day8-section {
+  margin-bottom: 22px;
+}
+
+.day8-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.day8-grid .chart-card {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .day8-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .day8-section .section-heading {
+    align-items: flex-start;
+  }
+
+  .day8-grid {
+    gap: 12px;
+  }
+}
