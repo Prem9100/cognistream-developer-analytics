@@ -7,6 +7,7 @@ import uuid
 
 from airflow import DAG
 from airflow.operators.python import PythonOperator
+from cognistream_quality import validate_consolidated_dataset
 
 
 logger = logging.getLogger("cognistream.pipeline")
@@ -421,10 +422,19 @@ with DAG(
         python_callable=consolidate_extracted_events,
     )
 
+    quality_validation = PythonOperator(
+        task_id="validate_consolidated_quality",
+        python_callable=validate_consolidated_dataset,
+        op_kwargs={
+            "output_dir": OUTPUT_DIR,
+            "run_id": "{{ run_id }}",
+        },
+    )
+
     pipeline_report = PythonOperator(
         task_id="generate_pipeline_report",
         python_callable=generate_pipeline_report,
     )
 
     [github_extraction, slack_extraction, ide_extraction] >> validate_events
-    validate_events >> consolidate_events >> pipeline_report
+    validate_events >> consolidate_events >> quality_validation >> pipeline_report
