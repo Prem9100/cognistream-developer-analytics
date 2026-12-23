@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 import polars as pl
 
-from processing.analyze_flow_metrics import build_flow_metrics
+from processing.analyze_flow_metrics import build_flow_metrics, build_developer_daily_trends
 
 
 class TestFlowMetrics(unittest.TestCase):
@@ -123,6 +123,51 @@ class TestFlowMetrics(unittest.TestCase):
     def test_empty_dataset_is_rejected(self):
         with self.assertRaises(ValueError):
             build_flow_metrics(pl.DataFrame(self.events[:0]))
+
+
+    def test_daily_trends_group_events_by_developer_and_date(self):
+        trends = build_developer_daily_trends(pl.DataFrame(self.events))
+
+        self.assertEqual(trends.height, 1)
+        self.assertEqual(trends["developer_id"][0], "DEV001")
+        self.assertEqual(str(trends["event_date"][0]), "2026-12-22")
+        self.assertEqual(trends["coding_events"][0], 1)
+        self.assertEqual(trends["interruption_count"][0], 1)
+        self.assertEqual(trends["commit_count"][0], 1)
+        self.assertEqual(trends["coding_duration_seconds"][0], 1800)
+        self.assertEqual(trends["interrupted_coding_seconds"][0], 120)
+        self.assertAlmostEqual(trends["focus_ratio_percent"][0], 93.33, places=2)
+
+    def test_daily_trends_separate_developers(self):
+        events = [dict(event) for event in self.events]
+        second_developer = dict(events[0])
+        second_developer["event_id"] = "event-006"
+        second_developer["developer_id"] = "DEV002"
+        events.append(second_developer)
+
+        trends = build_developer_daily_trends(pl.DataFrame(events))
+
+        self.assertEqual(trends.height, 2)
+        self.assertEqual(set(trends["developer_id"].to_list()), {"DEV001", "DEV002"})
+
+    def test_daily_trends_separate_dates(self):
+        events = [dict(event) for event in self.events]
+        next_day = dict(events[0])
+        next_day["event_id"] = "event-007"
+        next_day["event_timestamp"] = "2026-12-23T10:00:00+00:00"
+        events.append(next_day)
+
+        trends = build_developer_daily_trends(pl.DataFrame(events))
+
+        self.assertEqual(trends.height, 2)
+        self.assertEqual(
+            {str(value) for value in trends["event_date"].to_list()},
+            {"2026-12-22", "2026-12-23"}
+        )
+
+    def test_daily_trends_reject_empty_dataset(self):
+        with self.assertRaises(ValueError):
+            build_developer_daily_trends(pl.DataFrame(self.events[:0]))
 
 
 if __name__ == "__main__":

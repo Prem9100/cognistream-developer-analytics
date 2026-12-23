@@ -9,6 +9,7 @@ OUTPUT_DIR = Path("data/processed")
 
 SESSION_REPORT = OUTPUT_DIR / "developer_flow_session_summary.csv"
 DEVELOPER_REPORT = OUTPUT_DIR / "developer_flow_productivity_summary.csv"
+DAILY_TREND_REPORT = OUTPUT_DIR / "developer_daily_productivity_trends.csv"
 
 REQUIRED_COLUMNS = [
     "event_id",
@@ -228,6 +229,147 @@ def build_flow_metrics(df: pl.DataFrame):
     return session_summary, developer_summary
 
 
+
+def calculate_daily_interrupted_seconds(df: pl.DataFrame) -> pl.DataFrame:
+    intervals = {}
+
+    for event in df.to_dicts():
+        if event["event_type"] not in ("coding", "interruption"):
+            continue
+
+        key = (
+            event["developer_id"],
+            event["event_timestamp"].date()
+        )
+        start = event["event_timestamp"]
+        end = start + timedelta(seconds=event["duration_seconds"])
+
+        intervals.setdefault(key, {"coding": [], "interruption": []})
+        intervals[key][event["event_type"]].append((start, end))
+
+    results = []
+
+    for (developer_id, event_date), groups in intervals.items():
+        overlaps = []
+
+        for coding_start, coding_end in groups["coding"]:
+            for interruption_start, interruption_end in groups["interruption"]:
+                overlap_start = max(coding_start, interruption_start)
+                overlap_end = min(coding_end, interruption_end)
+
+                if overlap_end > overlap_start:
+                    overlaps.append((overlap_start, overlap_end))
+
+        overlaps.sort()
+        merged = []
+
+        for start, end in overlaps:
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (
+                    merged[-1][0],
+                    max(merged[-1][1], end)
+                )
+            else:
+                merged.append((start, end))
+
+        interrupted_seconds = sum(
+            (end - start).total_seconds()
+            for start, end in merged
+        )
+
+        results.append({
+            "developer_id": developer_id,
+            "event_date": event_date,
+            "interrupted_coding_seconds": int(interrupted_seconds)
+        })
+
+    if not results:
+        return pl.DataFrame(
+            schema={
+                "developer_id": pl.String,
+                "event_date": pl.Date,
+                "interrupted_coding_seconds": pl.Int64
+            }
+        )
+
+    return pl.DataFrame(results)
+
+
+def build_developer_daily_trends(df: pl.DataFrame) -> pl.DataFrame:
+    df = prepare_events(df)
+
+    if df.is_empty():
+        raise ValueError("No events available for daily trend analytics.")
+
+    df = df.with_columns(
+        pl.col("event_timestamp").dt.date().alias("event_date")
+    )
+
+    daily = (
+        df.group_by(["developer_id", "event_date"])
+        .agg(
+            (pl.col("event_type") == "coding").sum().alias("coding_events"),
+            (pl.col("event_type") == "interruption").sum().alias("interruption_count"),
+            (pl.col("event_type") == "commit").sum().alias("commit_count"),
+            pl.when(pl.col("event_type") == "coding")
+            .then(pl.col("duration_seconds"))
+            .otherwise(0)
+            .sum()
+            .alias("coding_duration_seconds"),
+            pl.when(pl.col("event_type") == "interruption")
+            .then(pl.col("duration_seconds"))
+            .otherwise(0)
+            .sum()
+            .alias("interruption_duration_seconds")
+        )
+    )
+
+    overlap = calculate_daily_interrupted_seconds(df)
+
+    daily = daily.join(
+        overlap,
+        on=["developer_id", "event_date"],
+        how="left"
+    ).with_columns(
+        pl.col("interrupted_coding_seconds").fill_null(0)
+    )
+
+    daily = daily.with_columns(
+        (
+            pl.col("coding_duration_seconds")
+            - pl.col("interrupted_coding_seconds")
+        ).clip(lower_bound=0).alias("uninterrupted_coding_seconds")
+    )
+
+    daily = daily.with_columns(
+        (pl.col("coding_duration_seconds") / 3600).round(2).alias("coding_hours"),
+        (pl.col("uninterrupted_coding_seconds") / 3600).round(2).alias(
+            "uninterrupted_coding_hours"
+        ),
+        pl.when(pl.col("coding_duration_seconds") > 0)
+        .then(
+            (
+                pl.col("uninterrupted_coding_seconds")
+                / pl.col("coding_duration_seconds")
+                * 100
+            ).round(2)
+        )
+        .otherwise(0.0)
+        .alias("focus_ratio_percent"),
+        pl.when(pl.col("coding_duration_seconds") > 0)
+        .then(
+            (
+                pl.col("interruption_count")
+                / (pl.col("coding_duration_seconds") / 3600)
+            ).round(2)
+        )
+        .otherwise(0.0)
+        .alias("context_switches_per_coding_hour")
+    )
+
+    return daily.sort(["event_date", "developer_id"])
+
+
 def main():
     if not INPUT_FILE.exists():
         raise FileNotFoundError(f"Input dataset not found: {INPUT_FILE}")
@@ -236,9 +378,11 @@ def main():
 
     df = pl.read_json(INPUT_FILE)
     sessions, developers = build_flow_metrics(df)
+    daily_trends = build_developer_daily_trends(df)
 
     sessions.write_csv(SESSION_REPORT)
     developers.write_csv(DEVELOPER_REPORT)
+    daily_trends.write_csv(DAILY_TREND_REPORT)
 
     print("COGNISTREAM - ADVANCED FLOW ANALYTICS")
     print("=" * 55)
@@ -250,9 +394,13 @@ def main():
     print("\nDEVELOPER PRODUCTIVITY METRICS")
     print(developers)
 
+    print("\nDAILY DEVELOPER PRODUCTIVITY TRENDS")
+    print(daily_trends)
+
     print("\nGenerated reports:")
     print(SESSION_REPORT)
     print(DEVELOPER_REPORT)
+    print(DAILY_TREND_REPORT)
 
 
 if __name__ == "__main__":
