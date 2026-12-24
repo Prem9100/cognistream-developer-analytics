@@ -97,6 +97,39 @@ const developerFlowData = [
   },
 ];
 
+const developerFocusClassification = developerFlowData.map((item) => ({
+  ...item,
+  classification:
+    item.focusRatio >= 80
+      ? "High Focus"
+      : item.focusRatio >= 50
+        ? "Moderate Focus"
+        : "Low Focus",
+}));
+
+const focusClassificationCounts = [
+  {
+    label: "High Focus",
+    count: developerFocusClassification.filter(
+      (item) => item.classification === "High Focus"
+    ).length,
+    style: "focus-high",
+  },
+  {
+    label: "Moderate Focus",
+    count: developerFocusClassification.filter(
+      (item) => item.classification === "Moderate Focus"
+    ).length,
+    style: "focus-moderate",
+  },
+  {
+    label: "Low Focus",
+    count: developerFocusClassification.filter(
+      (item) => item.classification === "Low Focus"
+    ).length,
+    style: "focus-low",
+  },
+];
 const focusComparison = developerFlowData.map((item) => ({
   developer: item.developer,
   "Focus Ratio": item.focusRatio,
@@ -355,6 +388,72 @@ function App() {
         </Card>
       </section>
 
+      <section
+        className="focus-classification-section"
+        aria-labelledby="focus-classification-title"
+      >
+        <div className="section-heading">
+          <div>
+            <h2 id="focus-classification-title">
+              Developer Focus Classification
+            </h2>
+            <p>Developer categories based on calculated focus ratio</p>
+          </div>
+          <span className="preview-tag">FOCUS CLASSIFICATION PREVIEW</span>
+        </div>
+
+        <div className="classification-summary-grid">
+          {focusClassificationCounts.map((item) => (
+            <Card className="classification-card" key={item.label}>
+              <Text>{item.label}</Text>
+              <Metric className={`classification-count ${item.style}`}>
+                {item.count}
+              </Metric>
+              <Text>
+                {item.label === "High Focus"
+                  ? "80% and above"
+                  : item.label === "Moderate Focus"
+                    ? "50% to below 80%"
+                    : "Below 50%"}
+              </Text>
+            </Card>
+          ))}
+        </div>
+
+        <Card className="classification-table-card">
+          <Title>Developer Classification Details</Title>
+          <table className="flow-table">
+            <thead>
+              <tr>
+                <th>Developer</th>
+                <th>Focus Ratio</th>
+                <th>Classification</th>
+              </tr>
+            </thead>
+            <tbody>
+              {developerFocusClassification.map((item) => (
+                <tr key={item.developer}>
+                  <td>{item.developer}</td>
+                  <td>{item.focusRatio.toFixed(2)}%</td>
+                  <td>
+                    <span
+                      className={`classification-badge ${item.classification
+                        .toLowerCase()
+                        .replaceAll(" ", "-")}`}
+                    >
+                      {item.classification}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="flow-note">
+            Classification uses project-defined focus ratio thresholds.
+            Values shown here use preview data.
+          </p>
+        </Card>
+      </section>
       <section className="day8-section" aria-labelledby="day8-title">
         <div className="section-heading">
           <div>
@@ -468,5 +567,9 @@ function App() {
 }
 
 export default App;
+
+
+
+
 
 

@@ -651,3 +651,67 @@
     gap: 12px;
   }
 }
+
+/* Day 9 - Developer Focus Classification */
+.focus-classification-section {
+  margin-bottom: 22px;
+}
+
+.classification-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+
+.classification-card,
+.classification-table-card {
+  border: 1px solid #e8edf4;
+  border-radius: 12px;
+}
+
+.classification-count {
+  font-size: 26px;
+  font-weight: 750;
+}
+
+.classification-count.focus-high {
+  color: #047857;
+}
+
+.classification-count.focus-moderate {
+  color: #a16207;
+}
+
+.classification-count.focus-low {
+  color: #be123c;
+}
+
+.classification-badge {
+  display: inline-flex;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.classification-badge.high-focus {
+  color: #047857;
+  background: #d1fae5;
+}
+
+.classification-badge.moderate-focus {
+  color: #a16207;
+  background: #fef3c7;
+}
+
+.classification-badge.low-focus {
+  color: #be123c;
+  background: #ffe4e6;
+}
+
+@media (max-width: 600px) {
+  .classification-summary-grid {
+    grid-template-columns: 1fr;
+  }
+}
