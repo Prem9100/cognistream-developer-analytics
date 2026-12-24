@@ -354,6 +354,104 @@ def generate_pipeline_report(**context):
     )
 
 
+def generate_pipeline_audit_report(**context):
+    """Generate a truthful pipeline audit at audit-task execution time."""
+
+    dag_run = context["dag_run"]
+    dag = context["dag"]
+    current_ti = context["ti"]
+    run_id = context["run_id"]
+
+    dataset_file = OUTPUT_DIR / "all_developer_events.json"
+
+    if not dataset_file.exists():
+        raise FileNotFoundError(f"Missing consolidated dataset: {dataset_file}")
+
+    with dataset_file.open("r", encoding="utf-8") as file:
+        events = json.load(file)
+
+    if not isinstance(events, list):
+        raise ValueError("Consolidated dataset must contain a JSON list")
+
+    source_counts = {source: 0 for source in ALLOWED_EVENTS}
+
+    for event in events:
+        source = event.get("source")
+        if source in source_counts:
+            source_counts[source] += 1
+
+    task_records = []
+
+    for task in dag.tasks:
+        is_current_task = task.task_id == current_ti.task_id
+
+        task_records.append({
+            "task_id": task.task_id,
+            "operator": task.operator_name,
+            "state_at_generation": (
+                "RUNNING" if is_current_task
+                else "SUCCESS_CONFIRMED_BY_DEPENDENCY"
+            ),
+            "state_basis": (
+                "Current audit task execution"
+                if is_current_task
+                else "Audit task started after successful upstream dependencies"
+            ),
+            "start_time": (
+                current_ti.start_date.isoformat()
+                if is_current_task and current_ti.start_date
+                else None
+            ),
+            "end_time": None,
+            "duration_seconds": None,
+            "upstream_task_ids": sorted(task.upstream_task_ids)
+        })
+
+    audit_report = {
+        "project": "CogniStream",
+        "dag_id": dag_run.dag_id,
+        "run_id": run_id,
+        "logical_date": (
+            dag_run.logical_date.isoformat()
+            if dag_run.logical_date else None
+        ),
+        "dag_start_time": (
+            dag_run.start_date.isoformat()
+            if dag_run.start_date else None
+        ),
+        "audit_generated_at": datetime.now(timezone.utc).isoformat(),
+        "execution_status_at_generation": "IN_PROGRESS",
+        "status_note": (
+            "The final DAG status is not available while this audit task is running."
+        ),
+        "task_count": len(task_records),
+        "total_events": len(events),
+        "source_event_counts": source_counts,
+        "tasks": task_records
+    }
+
+    report_dir = OUTPUT_DIR / "pipeline_reports"
+    report_dir.mkdir(parents=True, exist_ok=True)
+
+    safe_run_id = re.sub(r"[^A-Za-z0-9_.-]", "_", run_id)
+    report_file = report_dir / f"execution_audit_{safe_run_id}.json"
+    temp_file = report_file.with_suffix(".json.tmp")
+
+    with temp_file.open("w", encoding="utf-8") as file:
+        json.dump(audit_report, file, indent=4)
+
+    temp_file.replace(report_file)
+
+    logger.info(
+        "Pipeline execution audit generated | tasks=%s | events=%s | report=%s",
+        len(task_records),
+        len(events),
+        report_file
+    )
+
+    return audit_report
+
+
 default_args = {
     "owner": "cognistream",
     "retries": 2,
@@ -431,6 +529,10 @@ with DAG(
         },
     )
 
+    pipeline_audit = PythonOperator(
+        task_id="generate_pipeline_audit_report",
+        python_callable=generate_pipeline_audit_report,
+    )
     pipeline_report = PythonOperator(
         task_id="generate_pipeline_report",
         python_callable=generate_pipeline_report,
@@ -438,3 +540,4 @@ with DAG(
 
     [github_extraction, slack_extraction, ide_extraction] >> validate_events
     validate_events >> consolidate_events >> quality_validation >> pipeline_report
+    pipeline_report >> pipeline_audit
