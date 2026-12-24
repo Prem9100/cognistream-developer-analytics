@@ -10,6 +10,7 @@ OUTPUT_DIR = Path("data/processed")
 SESSION_REPORT = OUTPUT_DIR / "developer_flow_session_summary.csv"
 DEVELOPER_REPORT = OUTPUT_DIR / "developer_flow_productivity_summary.csv"
 DAILY_TREND_REPORT = OUTPUT_DIR / "developer_daily_productivity_trends.csv"
+FOCUS_CLASSIFICATION_REPORT = OUTPUT_DIR / "developer_focus_classification.csv"
 
 REQUIRED_COLUMNS = [
     "event_id",
@@ -230,6 +231,30 @@ def build_flow_metrics(df: pl.DataFrame):
 
 
 
+def classify_developer_focus(df: pl.DataFrame) -> pl.DataFrame:
+    """Classify developer focus using the calculated focus ratio."""
+
+    if df.is_empty():
+        raise ValueError("Cannot classify focus for an empty dataset.")
+
+    if "developer_id" not in df.columns:
+        raise ValueError("Missing required column: developer_id")
+
+    if "focus_ratio_percent" not in df.columns:
+        raise ValueError("Missing required column: focus_ratio_percent")
+
+    return (
+        df.with_columns(
+            pl.when(pl.col("focus_ratio_percent") >= 80)
+            .then(pl.lit("High Focus"))
+            .when(pl.col("focus_ratio_percent") >= 50)
+            .then(pl.lit("Moderate Focus"))
+            .otherwise(pl.lit("Low Focus"))
+            .alias("focus_classification")
+        )
+        .sort("developer_id")
+    )
+
 def calculate_daily_interrupted_seconds(df: pl.DataFrame) -> pl.DataFrame:
     intervals = {}
 
@@ -380,9 +405,18 @@ def main():
     sessions, developers = build_flow_metrics(df)
     daily_trends = build_developer_daily_trends(df)
 
+    developers = classify_developer_focus(developers)
+
+    focus_report = developers.select([
+        "developer_id",
+        "focus_ratio_percent",
+        "focus_classification"
+    ])
+
     sessions.write_csv(SESSION_REPORT)
     developers.write_csv(DEVELOPER_REPORT)
     daily_trends.write_csv(DAILY_TREND_REPORT)
+    focus_report.write_csv(FOCUS_CLASSIFICATION_REPORT)
 
     print("COGNISTREAM - ADVANCED FLOW ANALYTICS")
     print("=" * 55)
@@ -397,11 +431,16 @@ def main():
     print("\nDAILY DEVELOPER PRODUCTIVITY TRENDS")
     print(daily_trends)
 
+    print("\nDEVELOPER FOCUS CLASSIFICATION")
+    print(focus_report)
+
     print("\nGenerated reports:")
     print(SESSION_REPORT)
     print(DEVELOPER_REPORT)
     print(DAILY_TREND_REPORT)
-
+    print(FOCUS_CLASSIFICATION_REPORT)
 
 if __name__ == "__main__":
     main()
+
+

@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 import polars as pl
 
-from processing.analyze_flow_metrics import build_flow_metrics, build_developer_daily_trends
+from processing.analyze_flow_metrics import build_flow_metrics, build_developer_daily_trends, classify_developer_focus
 
 
 class TestFlowMetrics(unittest.TestCase):
@@ -170,5 +170,54 @@ class TestFlowMetrics(unittest.TestCase):
             build_developer_daily_trends(pl.DataFrame(self.events[:0]))
 
 
+
+class TestDeveloperFocusClassification(unittest.TestCase):
+
+    def setUp(self):
+        self.data = pl.DataFrame({
+            "developer_id": ["DEV001", "DEV002", "DEV003", "DEV004", "DEV005"],
+            "focus_ratio_percent": [95.0, 80.0, 79.99, 50.0, 49.99]
+        })
+
+    def test_high_focus_classification(self):
+        result = classify_developer_focus(self.data)
+        self.assertEqual(result.filter(
+            pl.col("developer_id") == "DEV001"
+        )["focus_classification"][0], "High Focus")
+
+    def test_high_focus_boundary(self):
+        result = classify_developer_focus(self.data)
+        self.assertEqual(result.filter(
+            pl.col("developer_id") == "DEV002"
+        )["focus_classification"][0], "High Focus")
+
+    def test_moderate_focus_classification(self):
+        result = classify_developer_focus(self.data)
+        self.assertEqual(result.filter(
+            pl.col("developer_id") == "DEV003"
+        )["focus_classification"][0], "Moderate Focus")
+
+    def test_moderate_focus_boundary(self):
+        result = classify_developer_focus(self.data)
+        self.assertEqual(result.filter(
+            pl.col("developer_id") == "DEV004"
+        )["focus_classification"][0], "Moderate Focus")
+
+    def test_low_focus_classification(self):
+        result = classify_developer_focus(self.data)
+        self.assertEqual(result.filter(
+            pl.col("developer_id") == "DEV005"
+        )["focus_classification"][0], "Low Focus")
+
+    def test_empty_dataset_rejected(self):
+        with self.assertRaises(ValueError):
+            classify_developer_focus(pl.DataFrame())
+
+    def test_missing_required_column_rejected(self):
+        invalid_data = pl.DataFrame({"developer_id": ["DEV001"]})
+        with self.assertRaises(ValueError):
+            classify_developer_focus(invalid_data)
+
 if __name__ == "__main__":
     unittest.main()
+
