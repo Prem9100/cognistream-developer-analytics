@@ -452,6 +452,68 @@ def generate_pipeline_audit_report(**context):
     return audit_report
 
 
+def finalize_pipeline_audit(context):
+    """Update the execution audit after the DAG run finishes."""
+
+    dag_run = context.get("dag_run")
+
+    if dag_run is None:
+        logger.error("Cannot finalize audit: DAG run context is missing")
+        return
+
+    run_id = dag_run.run_id
+    safe_run_id = re.sub(r"[^A-Za-z0-9_.-]", "_", run_id)
+
+    report_file = (
+        OUTPUT_DIR / "pipeline_reports"
+        / f"execution_audit_{safe_run_id}.json"
+    )
+
+    if not report_file.exists():
+        logger.error("Execution audit file not found: %s", report_file)
+        return
+
+    with report_file.open("r", encoding="utf-8") as file:
+        audit_report = json.load(file)
+
+    start_time = dag_run.start_date
+    end_time = dag_run.end_date
+
+    final_status = "SUCCESS" if dag_run.state == "success" else "FAILED"
+
+    duration_seconds = None
+    if start_time and end_time:
+        duration_seconds = round(
+            (end_time - start_time).total_seconds(), 2
+        )
+
+    audit_report["execution_status_at_generation"] = final_status
+    audit_report["final_execution_status"] = final_status
+    audit_report["status_note"] = (
+        "Final DAG execution status recorded by the DAG completion callback."
+    )
+    audit_report["dag_end_time"] = (
+        end_time.isoformat() if end_time else None
+    )
+    audit_report["total_duration_seconds"] = duration_seconds
+    audit_report["audit_finalized_at"] = datetime.now(
+        timezone.utc
+    ).isoformat()
+
+    temp_file = report_file.with_suffix(".json.tmp")
+
+    with temp_file.open("w", encoding="utf-8") as file:
+        json.dump(audit_report, file, indent=4)
+
+    temp_file.replace(report_file)
+
+    logger.info(
+        "Pipeline audit finalized | run_id=%s | status=%s | duration=%s",
+        run_id,
+        final_status,
+        duration_seconds,
+    )
+
 default_args = {
     "owner": "cognistream",
     "retries": 2,
@@ -468,6 +530,8 @@ with DAG(
     schedule="@daily",
     catchup=False,
     max_active_runs=1,
+    on_success_callback=finalize_pipeline_audit,
+    on_failure_callback=finalize_pipeline_audit,
     tags=[
         "cognistream",
         "event-extraction",
@@ -541,3 +605,6 @@ with DAG(
     [github_extraction, slack_extraction, ide_extraction] >> validate_events
     validate_events >> consolidate_events >> quality_validation >> pipeline_report
     pipeline_report >> pipeline_audit
+
+
+
