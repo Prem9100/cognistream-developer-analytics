@@ -1,4 +1,4 @@
-﻿from datetime import timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import polars as pl
@@ -11,6 +11,7 @@ SESSION_REPORT = OUTPUT_DIR / "developer_flow_session_summary.csv"
 DEVELOPER_REPORT = OUTPUT_DIR / "developer_flow_productivity_summary.csv"
 DAILY_TREND_REPORT = OUTPUT_DIR / "developer_daily_productivity_trends.csv"
 FOCUS_CLASSIFICATION_REPORT = OUTPUT_DIR / "developer_focus_classification.csv"
+COGNITIVE_LOAD_REPORT = OUTPUT_DIR / "developer_cognitive_load_analysis.csv"
 
 REQUIRED_COLUMNS = [
     "event_id",
@@ -407,6 +408,8 @@ def main():
 
     developers = classify_developer_focus(developers)
 
+    cognitive_report = analyze_developer_cognitive_load(developers)
+
     focus_report = developers.select([
         "developer_id",
         "focus_ratio_percent",
@@ -417,6 +420,7 @@ def main():
     developers.write_csv(DEVELOPER_REPORT)
     daily_trends.write_csv(DAILY_TREND_REPORT)
     focus_report.write_csv(FOCUS_CLASSIFICATION_REPORT)
+    cognitive_report.write_csv(COGNITIVE_LOAD_REPORT)
 
     print("COGNISTREAM - ADVANCED FLOW ANALYTICS")
     print("=" * 55)
@@ -439,8 +443,75 @@ def main():
     print(DEVELOPER_REPORT)
     print(DAILY_TREND_REPORT)
     print(FOCUS_CLASSIFICATION_REPORT)
+    print(COGNITIVE_LOAD_REPORT)
+
+
+
+
+
+def analyze_developer_cognitive_load(df: pl.DataFrame) -> pl.DataFrame:
+    """Calculate developer cognitive-load indicators from productivity metrics."""
+
+    required = [
+        "developer_id",
+        "coding_duration_seconds",
+        "interruption_count",
+        "interruption_duration_seconds",
+        "interrupted_coding_seconds",
+    ]
+
+    missing = [column for column in required if column not in df.columns]
+    if missing:
+        raise ValueError(f"Missing required columns: {missing}")
+
+    if df.is_empty():
+        raise ValueError("Cannot analyze cognitive load for an empty dataset.")
+
+    result = df.with_columns(
+        pl.when(pl.col("coding_duration_seconds") > 0)
+        .then(
+            pl.col("interruption_count")
+            / (pl.col("coding_duration_seconds") / 3600)
+        )
+        .otherwise(0.0)
+        .round(2)
+        .alias("interruption_frequency_per_hour"),
+
+        pl.when(pl.col("interruption_count") > 0)
+        .then(
+            pl.col("interruption_duration_seconds")
+            / pl.col("interruption_count")
+        )
+        .otherwise(0.0)
+        .round(2)
+        .alias("average_interruption_duration_seconds"),
+
+        pl.when(pl.col("coding_duration_seconds") > 0)
+        .then(
+            pl.col("interrupted_coding_seconds")
+            / pl.col("coding_duration_seconds") * 100
+        )
+        .otherwise(0.0)
+        .round(2)
+        .alias("coding_time_lost_percent"),
+    )
+
+    return result.with_columns(
+        pl.when(
+            (pl.col("interruption_frequency_per_hour") >= 4)
+            | (pl.col("coding_time_lost_percent") >= 20)
+        )
+        .then(pl.lit("High Cognitive Load"))
+        .when(
+            (pl.col("interruption_frequency_per_hour") >= 2)
+            | (pl.col("coding_time_lost_percent") >= 10)
+        )
+        .then(pl.lit("Moderate Cognitive Load"))
+        .otherwise(pl.lit("Low Cognitive Load"))
+        .alias("cognitive_load_classification")
+    ).sort("developer_id")
+
 
 if __name__ == "__main__":
     main()
-
 

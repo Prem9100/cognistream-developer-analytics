@@ -1,9 +1,9 @@
-﻿import unittest
+import unittest
 from datetime import datetime, timezone
 
 import polars as pl
 
-from processing.analyze_flow_metrics import build_flow_metrics, build_developer_daily_trends, classify_developer_focus
+from processing.analyze_flow_metrics import build_flow_metrics, build_developer_daily_trends, classify_developer_focus, analyze_developer_cognitive_load
 
 
 class TestFlowMetrics(unittest.TestCase):
@@ -218,6 +218,79 @@ class TestDeveloperFocusClassification(unittest.TestCase):
         with self.assertRaises(ValueError):
             classify_developer_focus(invalid_data)
 
+
+class TestDeveloperCognitiveLoad(unittest.TestCase):
+
+    def setUp(self):
+        self.data = pl.DataFrame({
+            "developer_id": ["DEV001", "DEV002", "DEV003"],
+            "coding_duration_seconds": [3600, 3600, 3600],
+            "interruption_count": [2, 4, 1],
+            "interruption_duration_seconds": [240, 600, 60],
+            "interrupted_coding_seconds": [180, 900, 100],
+        })
+
+    def test_cognitive_load_metrics(self):
+        result = analyze_developer_cognitive_load(self.data)
+        dev = result.filter(pl.col("developer_id") == "DEV001")
+
+        self.assertEqual(dev["interruption_frequency_per_hour"][0], 2.0)
+        self.assertEqual(dev["average_interruption_duration_seconds"][0], 120.0)
+        self.assertEqual(dev["coding_time_lost_percent"][0], 5.0)
+        self.assertEqual(
+            dev["cognitive_load_classification"][0],
+            "Moderate Cognitive Load"
+        )
+
+    def test_high_cognitive_load_classification(self):
+        result = analyze_developer_cognitive_load(self.data)
+        dev = result.filter(pl.col("developer_id") == "DEV002")
+
+        self.assertEqual(
+            dev["cognitive_load_classification"][0],
+            "High Cognitive Load"
+        )
+
+    def test_low_cognitive_load_classification(self):
+        result = analyze_developer_cognitive_load(self.data)
+        dev = result.filter(pl.col("developer_id") == "DEV003")
+
+        self.assertEqual(
+            dev["cognitive_load_classification"][0],
+            "Low Cognitive Load"
+        )
+
+    def test_high_load_boundary(self):
+        data = self.data.head(1).with_columns(
+            pl.lit(4).alias("interruption_count"),
+            pl.lit(600).alias("interruption_duration_seconds"),
+            pl.lit(300).alias("interrupted_coding_seconds"),
+        )
+        result = analyze_developer_cognitive_load(data)
+
+        self.assertEqual(
+            result["interruption_frequency_per_hour"][0],
+            4.0
+        )
+        self.assertEqual(
+            result["cognitive_load_classification"][0],
+            "High Cognitive Load"
+        )
+    def test_empty_dataset_rejected(self):
+        with self.assertRaises(ValueError):
+            analyze_developer_cognitive_load(pl.DataFrame())
+
+    def test_missing_column_rejected(self):
+        invalid = pl.DataFrame({
+            "developer_id": ["DEV001"],
+            "coding_duration_seconds": [3600]
+        })
+        with self.assertRaises(ValueError):
+            analyze_developer_cognitive_load(invalid)
+
 if __name__ == "__main__":
     unittest.main()
+
+
+
 
