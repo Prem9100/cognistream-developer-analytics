@@ -1,4 +1,4 @@
-﻿import {
+import {
   AreaChart,
   BarChart,
   Card,
@@ -130,6 +130,17 @@ const focusClassificationCounts = [
     style: "focus-low",
   },
 ];
+const cognitiveLoadData = [
+  { developer: "DEV001", interruptionFrequency: 1.77, averageInterruption: 120, codingTimeLost: 9.36, classification: "Low Cognitive Load" },
+  { developer: "DEV002", interruptionFrequency: 0, averageInterruption: 0, codingTimeLost: 0, classification: "Low Cognitive Load" },
+  { developer: "DEV005", interruptionFrequency: 0, averageInterruption: 0, codingTimeLost: 0, classification: "Low Cognitive Load" },
+];
+
+const cognitiveLoadCounts = [
+  { label: "High Cognitive Load", count: cognitiveLoadData.filter(item => item.classification === "High Cognitive Load").length, style: "load-high" },
+  { label: "Moderate Cognitive Load", count: cognitiveLoadData.filter(item => item.classification === "Moderate Cognitive Load").length, style: "load-moderate" },
+  { label: "Low Cognitive Load", count: cognitiveLoadData.filter(item => item.classification === "Low Cognitive Load").length, style: "load-low" },
+];
 const focusComparison = developerFlowData.map((item) => ({
   developer: item.developer,
   "Focus Ratio": item.focusRatio,
@@ -222,7 +233,7 @@ function App() {
 
         <div className="date-label">
           <span className="sample-dot" aria-hidden="true"></span>
-          Sample Data · This Week
+          Sample Data � This Week
         </div>
       </section>
 
@@ -454,6 +465,69 @@ function App() {
           </p>
         </Card>
       </section>
+      <section className="cognitive-load-section" aria-labelledby="cognitive-load-title">
+        <div className="section-heading">
+          <div>
+            <h2 id="cognitive-load-title">Developer Cognitive Load Analytics</h2>
+            <p>Interruption frequency, interruption duration and coding time lost</p>
+          </div>
+          <span className="preview-tag">DAY 10 PREVIEW</span>
+        </div>
+
+        <div className="classification-summary-grid">
+          {cognitiveLoadCounts.map((item) => (
+            <Card className="classification-card" key={item.label}>
+              <Text>{item.label}</Text>
+              <Metric className={`classification-count ${item.style}`}>
+                {item.count}
+              </Metric>
+              <Text>
+                {item.label === "High Cognitive Load"
+                  ? "4+ interruptions/hour or 20%+ time lost"
+                  : item.label === "Moderate Cognitive Load"
+                    ? "2+ interruptions/hour or 10%+ time lost"
+                    : "Below Moderate thresholds"}
+              </Text>
+            </Card>
+          ))}
+        </div>
+
+        <Card className="classification-table-card">
+          <Title>Cognitive Load by Developer</Title>
+          <div className="flow-table-wrapper">
+            <table className="flow-table">
+              <thead>
+                <tr>
+                  <th>Developer</th>
+                  <th>Interruptions / Hour</th>
+                  <th>Avg. Interruption (sec)</th>
+                  <th>Coding Time Lost</th>
+                  <th>Classification</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cognitiveLoadData.map((item) => (
+                  <tr key={item.developer}>
+                    <td><strong>{item.developer}</strong></td>
+                    <td>{item.interruptionFrequency.toFixed(2)}</td>
+                    <td>{item.averageInterruption}</td>
+                    <td>{item.codingTimeLost.toFixed(2)}%</td>
+                    <td>
+                      <span className={`classification-badge ${item.style || "load-low"}`}>
+                        {item.classification}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="flow-note">
+            Cognitive load uses project-defined thresholds. Values are a
+            ClickHouse preview snapshot, not a live API connection.
+          </p>
+        </Card>
+      </section>
       <section className="day8-section" aria-labelledby="day8-title">
         <div className="section-heading">
           <div>
@@ -559,14 +633,16 @@ function App() {
       </section>
 
       <footer className="dashboard-footer">
-        <span>CogniStream · Developer Productivity Analytics</span>
-        <span>Dashboard prototype · Preview data</span>
+        <span>CogniStream � Developer Productivity Analytics</span>
+        <span>Dashboard prototype � Preview data</span>
       </footer>
     </main>
   );
 }
 
 export default App;
+
+
 
 
 
