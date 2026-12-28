@@ -1,4 +1,4 @@
-from datetime import timedelta
+﻿from datetime import timedelta
 from pathlib import Path
 
 import polars as pl
@@ -10,6 +10,7 @@ OUTPUT_DIR = Path("data/processed")
 SESSION_REPORT = OUTPUT_DIR / "developer_flow_session_summary.csv"
 DEVELOPER_REPORT = OUTPUT_DIR / "developer_flow_productivity_summary.csv"
 DAILY_TREND_REPORT = OUTPUT_DIR / "developer_daily_productivity_trends.csv"
+WEEKLY_TREND_REPORT = OUTPUT_DIR / "developer_weekly_productivity_trends.csv"
 FOCUS_CLASSIFICATION_REPORT = OUTPUT_DIR / "developer_focus_classification.csv"
 COGNITIVE_LOAD_REPORT = OUTPUT_DIR / "developer_cognitive_load_analysis.csv"
 
@@ -396,6 +397,107 @@ def build_developer_daily_trends(df: pl.DataFrame) -> pl.DataFrame:
     return daily.sort(["event_date", "developer_id"])
 
 
+
+def build_developer_weekly_trends(df: pl.DataFrame) -> pl.DataFrame:
+    """Build weekly productivity trends and compare consecutive calendar weeks."""
+
+    daily = build_developer_daily_trends(df)
+
+    weekly = (
+        daily.with_columns(
+            pl.col("event_date")
+            .cast(pl.Datetime)
+            .dt.truncate("1w")
+            .cast(pl.Date)
+            .alias("week_start")
+        )
+        .group_by(["developer_id", "week_start"])
+        .agg(
+            pl.col("coding_events").sum(),
+            pl.col("interruption_count").sum(),
+            pl.col("commit_count").sum(),
+            pl.col("coding_duration_seconds").sum(),
+            pl.col("interruption_duration_seconds").sum(),
+            pl.col("interrupted_coding_seconds").sum(),
+            pl.col("uninterrupted_coding_seconds").sum()
+        )
+        .sort(["developer_id", "week_start"])
+        .with_columns(
+            (pl.col("coding_duration_seconds") / 3600)
+            .round(2)
+            .alias("coding_hours"),
+            (pl.col("uninterrupted_coding_seconds") / 3600)
+            .round(2)
+            .alias("uninterrupted_coding_hours"),
+            pl.when(pl.col("coding_duration_seconds") > 0)
+            .then(
+                (
+                    pl.col("uninterrupted_coding_seconds")
+                    / pl.col("coding_duration_seconds")
+                    * 100
+                ).round(2)
+            )
+            .otherwise(0.0)
+            .alias("focus_ratio_percent"),
+            pl.when(pl.col("coding_duration_seconds") > 0)
+            .then(
+                (
+                    pl.col("interruption_count")
+                    / (pl.col("coding_duration_seconds") / 3600)
+                ).round(2)
+            )
+            .otherwise(0.0)
+            .alias("context_switches_per_coding_hour")
+        )
+    )
+
+    previous_week = weekly.select(
+        "developer_id",
+        pl.col("week_start").dt.offset_by("7d").alias("week_start"),
+        pl.col("coding_hours").alias("previous_week_coding_hours"),
+        pl.col("commit_count").alias("previous_week_commit_count"),
+        pl.col("focus_ratio_percent").alias("previous_week_focus_ratio_percent")
+    )
+
+    weekly = weekly.join(
+        previous_week,
+        on=["developer_id", "week_start"],
+        how="left"
+    ).with_columns(
+        pl.when(pl.col("previous_week_coding_hours") > 0)
+        .then(
+            (
+                (
+                    pl.col("coding_hours")
+                    - pl.col("previous_week_coding_hours")
+                )
+                / pl.col("previous_week_coding_hours")
+                * 100
+            ).round(2)
+        )
+        .otherwise(None)
+        .alias("coding_hours_change_percent"),
+        pl.when(pl.col("previous_week_commit_count") > 0)
+        .then(
+            (
+                (
+                    pl.col("commit_count").cast(pl.Float64)
+                    - pl.col("previous_week_commit_count").cast(pl.Float64)
+                )
+                / pl.col("previous_week_commit_count").cast(pl.Float64)
+                * 100
+            ).round(2)
+        )
+        .otherwise(None)
+        .alias("commit_count_change_percent"),
+        (
+            pl.col("focus_ratio_percent")
+            - pl.col("previous_week_focus_ratio_percent")
+        ).round(2).alias("focus_ratio_change_percentage_points")
+    )
+
+    return weekly.sort(["week_start", "developer_id"])
+
 def main():
     if not INPUT_FILE.exists():
         raise FileNotFoundError(f"Input dataset not found: {INPUT_FILE}")
@@ -405,6 +507,7 @@ def main():
     df = pl.read_json(INPUT_FILE)
     sessions, developers = build_flow_metrics(df)
     daily_trends = build_developer_daily_trends(df)
+    weekly_trends = build_developer_weekly_trends(df)
 
     developers = classify_developer_focus(developers)
 
@@ -419,6 +522,7 @@ def main():
     sessions.write_csv(SESSION_REPORT)
     developers.write_csv(DEVELOPER_REPORT)
     daily_trends.write_csv(DAILY_TREND_REPORT)
+    weekly_trends.write_csv(WEEKLY_TREND_REPORT)
     focus_report.write_csv(FOCUS_CLASSIFICATION_REPORT)
     cognitive_report.write_csv(COGNITIVE_LOAD_REPORT)
 
@@ -435,6 +539,9 @@ def main():
     print("\nDAILY DEVELOPER PRODUCTIVITY TRENDS")
     print(daily_trends)
 
+    print("\nWEEKLY DEVELOPER PRODUCTIVITY TRENDS")
+    print(weekly_trends)
+
     print("\nDEVELOPER FOCUS CLASSIFICATION")
     print(focus_report)
 
@@ -442,6 +549,7 @@ def main():
     print(SESSION_REPORT)
     print(DEVELOPER_REPORT)
     print(DAILY_TREND_REPORT)
+    print(WEEKLY_TREND_REPORT)
     print(FOCUS_CLASSIFICATION_REPORT)
     print(COGNITIVE_LOAD_REPORT)
 
@@ -514,4 +622,3 @@ def analyze_developer_cognitive_load(df: pl.DataFrame) -> pl.DataFrame:
 
 if __name__ == "__main__":
     main()
-

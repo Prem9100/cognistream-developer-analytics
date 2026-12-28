@@ -1,9 +1,9 @@
-import unittest
+﻿import unittest
 from datetime import datetime, timezone
 
 import polars as pl
 
-from processing.analyze_flow_metrics import build_flow_metrics, build_developer_daily_trends, classify_developer_focus, analyze_developer_cognitive_load
+from processing.analyze_flow_metrics import build_flow_metrics, build_developer_daily_trends, build_developer_weekly_trends, classify_developer_focus, analyze_developer_cognitive_load
 
 
 class TestFlowMetrics(unittest.TestCase):
@@ -288,9 +288,96 @@ class TestDeveloperCognitiveLoad(unittest.TestCase):
         with self.assertRaises(ValueError):
             analyze_developer_cognitive_load(invalid)
 
+
+class TestDeveloperWeeklyTrends(unittest.TestCase):
+
+    def setUp(self):
+        self.events = []
+
+        def add_event(event_id, event_type, timestamp, duration):
+            self.events.append({
+                "event_id": event_id,
+                "developer_id": "DEV001",
+                "session_id": "SESSION001",
+                "event_type": event_type,
+                "event_timestamp": timestamp,
+                "source": "IDE" if event_type == "coding" else "GITHUB",
+                "duration_seconds": duration,
+                "metadata": "Weekly trend test"
+            })
+
+        # Week 1: 1.5 coding hours and 3 commits.
+        add_event("w1-coding", "coding", "2026-12-16T09:00:00+00:00", 5400)
+
+        for i in range(3):
+            add_event(
+                f"w1-commit-{i}",
+                "commit",
+                f"2026-12-16T11:{i:02d}:00+00:00",
+                60
+            )
+
+        # Week 2: 1 coding hour and 2 commits.
+        add_event("w2-coding", "coding", "2026-12-22T09:00:00+00:00", 3600)
+
+        for i in range(2):
+            add_event(
+                f"w2-commit-{i}",
+                "commit",
+                f"2026-12-22T11:{i:02d}:00+00:00",
+                60
+            )
+
+        self.data = pl.DataFrame(self.events)
+
+    def test_groups_events_by_calendar_week(self):
+        result = build_developer_weekly_trends(self.data)
+
+        self.assertEqual(result.height, 2)
+        self.assertEqual(
+            result["week_start"].to_list(),
+            [
+                datetime(2026, 12, 14).date(),
+                datetime(2026, 12, 21).date()
+            ]
+        )
+
+    def test_calculates_weekly_coding_hours_and_commits(self):
+        result = build_developer_weekly_trends(self.data)
+
+        first_week = result.row(0, named=True)
+        second_week = result.row(1, named=True)
+
+        self.assertEqual(first_week["coding_hours"], 1.5)
+        self.assertEqual(first_week["commit_count"], 3)
+
+        self.assertEqual(second_week["coding_hours"], 1.0)
+        self.assertEqual(second_week["commit_count"], 2)
+
+    def test_calculates_week_over_week_percentage_changes(self):
+        result = build_developer_weekly_trends(self.data)
+        second_week = result.row(1, named=True)
+
+        self.assertEqual(
+            second_week["coding_hours_change_percent"],
+            -33.33
+        )
+        self.assertEqual(
+            second_week["commit_count_change_percent"],
+            -33.33
+        )
+
+    def test_first_week_has_no_previous_week_comparison(self):
+        result = build_developer_weekly_trends(self.data)
+        first_week = result.row(0, named=True)
+
+        self.assertIsNone(first_week["previous_week_coding_hours"])
+        self.assertIsNone(first_week["coding_hours_change_percent"])
+        self.assertIsNone(first_week["commit_count_change_percent"])
+
+    def test_empty_dataset_is_rejected(self):
+        with self.assertRaises(ValueError):
+            build_developer_weekly_trends(pl.DataFrame())
+
 if __name__ == "__main__":
     unittest.main()
-
-
-
-
