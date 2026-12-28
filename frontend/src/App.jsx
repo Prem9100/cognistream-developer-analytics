@@ -1,4 +1,4 @@
-import {
+﻿import {
   AreaChart,
   BarChart,
   Card,
@@ -9,6 +9,7 @@ import {
 } from "@tremor/react";
 
 import "./App.css";
+import WeeklyAnalytics from "./components/WeeklyAnalytics";
 
 const weeklyFocus = [
   { day: "Mon", Focus: 5.2, Interruptions: 2.1 },
@@ -233,7 +234,7 @@ function App() {
 
         <div className="date-label">
           <span className="sample-dot" aria-hidden="true"></span>
-          Sample Data � This Week
+          Sample Data ï¿½ This Week
         </div>
       </section>
 
@@ -528,6 +529,8 @@ function App() {
           </p>
         </Card>
       </section>
+      <WeeklyAnalytics />
+
       <section className="day8-section" aria-labelledby="day8-title">
         <div className="section-heading">
           <div>
@@ -633,19 +636,11 @@ function App() {
       </section>
 
       <footer className="dashboard-footer">
-        <span>CogniStream � Developer Productivity Analytics</span>
-        <span>Dashboard prototype � Preview data</span>
+        <span>CogniStream ï¿½ Developer Productivity Analytics</span>
+        <span>Dashboard prototype ï¿½ Preview data</span>
       </footer>
     </main>
   );
 }
 
 export default App;
-
-
-
-
-
-
-
-
