@@ -4,9 +4,14 @@ import json
 import logging
 import re
 import uuid
+import sys
 
 from airflow import DAG
 from airflow.operators.python import PythonOperator
+DAG_DIR = Path(__file__).resolve().parent
+if str(DAG_DIR) not in sys.path:
+    sys.path.insert(0, str(DAG_DIR))
+
 from cognistream_quality import validate_consolidated_dataset
 
 
@@ -452,21 +457,87 @@ def generate_pipeline_audit_report(**context):
     return audit_report
 
 
-def finalize_pipeline_audit(context):
-    """Update the execution audit after the DAG run finishes."""
+def record_task_execution(context, execution_state):
+    """Record an individual task execution using Airflow runtime context."""
 
-    dag_run = context.get("dag_run")
+    ti = context.get("ti")
+    run_id = context.get("run_id")
 
-    if dag_run is None:
-        logger.error("Cannot finalize audit: DAG run context is missing")
+    if ti is None or not run_id:
+        logger.error("Task execution record skipped: missing task instance or run_id")
         return
 
-    run_id = dag_run.run_id
+    task_start = ti.start_date
+    task_end = ti.end_date
+
+    duration = None
+    if task_start and task_end:
+        duration = round((task_end - task_start).total_seconds(), 2)
+
+    record = {
+        "task_id": ti.task_id,
+        "operator": ti.task.__class__.__name__,
+        "state_at_generation": execution_state,
+        "state_basis": "Airflow runtime task callback",
+        "start_time": task_start.isoformat() if task_start else None,
+        "end_time": task_end.isoformat() if task_end else None,
+        "duration_seconds": duration,
+        "try_number": ti.try_number,
+        "max_tries": ti.max_tries,
+    }
+
+    safe_run_id = re.sub(r"[^A-Za-z0-9_.-]", "_", run_id)
+    safe_task_id = re.sub(r"[^A-Za-z0-9_.-]", "_", ti.task_id)
+
+    record_dir = (
+        OUTPUT_DIR / "pipeline_reports"
+        / "task_execution_records" / safe_run_id
+    )
+    record_dir.mkdir(parents=True, exist_ok=True)
+
+    record_file = record_dir / f"{safe_task_id}.json"
+    temp_file = record_file.with_suffix(".json.tmp")
+
+    with temp_file.open("w", encoding="utf-8") as file:
+        json.dump(record, file, indent=4)
+
+    temp_file.replace(record_file)
+
+    logger.info(
+        "Task execution recorded | task_id=%s | state=%s | duration=%s",
+        ti.task_id,
+        execution_state,
+        duration,
+    )
+
+
+def record_task_success(context):
+    """Record successful task execution."""
+    record_task_execution(context, "SUCCESS")
+
+
+def record_task_failure(context):
+    """Record failed task execution and preserve failure logging."""
+    record_task_execution(context, "FAILED")
+    log_task_failure(context)
+
+
+def finalize_pipeline_audit(context, final_status):
+    """Finalize the audit using task execution records."""
+
+    run_id = context.get("run_id")
+    dag = context.get("dag")
+
+    if not run_id or dag is None:
+        logger.error("Cannot finalize audit: DAG or run_id is missing")
+        return
+
     safe_run_id = re.sub(r"[^A-Za-z0-9_.-]", "_", run_id)
 
+    report_dir = OUTPUT_DIR / "pipeline_reports"
+
     report_file = (
-        OUTPUT_DIR / "pipeline_reports"
-        / f"execution_audit_{safe_run_id}.json"
+        report_dir / f"execution_audit_{safe_run_id}.json"
     )
 
     if not report_file.exists():
@@ -476,29 +547,78 @@ def finalize_pipeline_audit(context):
     with report_file.open("r", encoding="utf-8") as file:
         audit_report = json.load(file)
 
-    start_time = dag_run.start_date
-    end_time = dag_run.end_date
+    record_dir = (
+        report_dir / "task_execution_records" / safe_run_id
+    )
 
-    final_status = "SUCCESS" if dag_run.state == "success" else "FAILED"
+    execution_records = {}
 
-    duration_seconds = None
-    if start_time and end_time:
-        duration_seconds = round(
-            (end_time - start_time).total_seconds(), 2
+    if record_dir.exists():
+        for record_file in record_dir.glob("*.json"):
+            if record_file.name.endswith(".json.tmp"):
+                continue
+
+            with record_file.open("r", encoding="utf-8") as file:
+                record = json.load(file)
+
+            execution_records[record["task_id"]] = record
+
+    updated_tasks = []
+
+    for existing_task in audit_report.get("tasks", []):
+        task_record = existing_task.copy()
+        actual_record = execution_records.get(
+            task_record.get("task_id")
         )
 
+        if actual_record:
+            task_record.update(actual_record)
+
+        updated_tasks.append(task_record)
+
+    audit_report["tasks"] = updated_tasks
     audit_report["execution_status_at_generation"] = final_status
     audit_report["final_execution_status"] = final_status
+
     audit_report["status_note"] = (
-        "Final DAG execution status recorded by the DAG completion callback."
+        "Final DAG status and available task execution details "
+        "recorded using Airflow runtime callbacks."
     )
+
+    completed_task_ends = [
+        record["end_time"]
+        for record in execution_records.values()
+        if record.get("end_time")
+    ]
+
+    dag_end_time = None
+
+    if completed_task_ends:
+        dag_end_time = max(
+            datetime.fromisoformat(value)
+            for value in completed_task_ends
+        )
+
+    dag_start_time = audit_report.get("dag_start_time")
+
+    duration_seconds = None
+
+    if dag_start_time and dag_end_time:
+        start = datetime.fromisoformat(dag_start_time)
+        duration_seconds = round(
+            (dag_end_time - start).total_seconds(), 2
+        )
+
     audit_report["dag_end_time"] = (
-        end_time.isoformat() if end_time else None
+        dag_end_time.isoformat() if dag_end_time else None
     )
+
     audit_report["total_duration_seconds"] = duration_seconds
     audit_report["audit_finalized_at"] = datetime.now(
         timezone.utc
     ).isoformat()
+
+    audit_report["recorded_task_count"] = len(execution_records)
 
     temp_file = report_file.with_suffix(".json.tmp")
 
@@ -508,19 +628,30 @@ def finalize_pipeline_audit(context):
     temp_file.replace(report_file)
 
     logger.info(
-        "Pipeline audit finalized | run_id=%s | status=%s | duration=%s",
+        "Pipeline audit finalized | run_id=%s | status=%s "
+        "| duration=%s | recorded_tasks=%s",
         run_id,
         final_status,
         duration_seconds,
+        len(execution_records),
     )
+
+
+def finalize_pipeline_success(context):
+    finalize_pipeline_audit(context, "SUCCESS")
+
+
+def finalize_pipeline_failure(context):
+    finalize_pipeline_audit(context, "FAILED")
+
 
 default_args = {
     "owner": "cognistream",
     "retries": 2,
     "retry_delay": timedelta(minutes=1),
-    "on_failure_callback": log_task_failure,
+    "on_success_callback": record_task_success,
+    "on_failure_callback": record_task_failure,
 }
-
 
 with DAG(
     dag_id="cognistream_event_extraction",
@@ -530,8 +661,8 @@ with DAG(
     schedule="@daily",
     catchup=False,
     max_active_runs=1,
-    on_success_callback=finalize_pipeline_audit,
-    on_failure_callback=finalize_pipeline_audit,
+    on_success_callback=finalize_pipeline_success,
+    on_failure_callback=finalize_pipeline_failure,
     tags=[
         "cognistream",
         "event-extraction",
@@ -605,6 +736,4 @@ with DAG(
     [github_extraction, slack_extraction, ide_extraction] >> validate_events
     validate_events >> consolidate_events >> quality_validation >> pipeline_report
     pipeline_report >> pipeline_audit
-
-
 
