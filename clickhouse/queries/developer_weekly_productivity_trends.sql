@@ -61,6 +61,7 @@ previous_week AS
 (
     SELECT
         developer_id,
+        toUInt8(1) AS has_previous_week,
         addWeeks(week_start, 1) AS week_start,
         coding_hours AS previous_week_coding_hours,
         commit_count AS previous_week_commit_count,
@@ -115,7 +116,7 @@ SELECT
     ) AS commit_count_change_percent,
 
     if(
-        isNotNull(p.previous_week_focus_ratio_percent),
+        p.has_previous_week = 1,
         round(
             w.focus_ratio_percent
                 - p.previous_week_focus_ratio_percent,
