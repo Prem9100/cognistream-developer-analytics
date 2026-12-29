@@ -1,4 +1,6 @@
-﻿import {
+import { useEffect, useState } from "react";
+import { getDashboardOverview } from "./services/dashboardService";
+import {
   AreaChart,
   BarChart,
   Card,
@@ -35,128 +37,6 @@ const activityData = [
   { day: "Fri", Coding: 20, Slack: 13, GitHub: 11 },
 ];
 
-const metrics = [
-  {
-    label: "Total Developer Events",
-    value: "52",
-    description: "Events stored in ClickHouse",
-    icon: "EV",
-    category: "Data Volume",
-    style: "metric-blue",
-  },
-  {
-    label: "Total Coding Duration",
-    value: "5.6 hrs",
-    description: "Recorded coding activity",
-    icon: "CD",
-    category: "Productivity",
-    style: "metric-green",
-  },
-  {
-    label: "Average Focus Time",
-    value: "52 min",
-    description: "Average uninterrupted session",
-    icon: "FO",
-    category: "Focus",
-    style: "metric-purple",
-  },
-  {
-    label: "Context Switches",
-    value: "7",
-    description: "Detected context changes",
-    icon: "CS",
-    category: "Interruptions",
-    style: "metric-orange",
-  },
-];
-
-// ClickHouse preview snapshot from the advanced SQL views.
-const developerFlowData = [
-  {
-    developer: "DEV001",
-    sessions: 2,
-    interruptions: 7,
-    focusRatio: 90.64,
-    uninterruptedSeconds: 12874,
-    contextSwitches: 1.77,
-  },
-  {
-    developer: "DEV002",
-    sessions: 2,
-    interruptions: 0,
-    focusRatio: 100,
-    uninterruptedSeconds: 4554,
-    contextSwitches: 0,
-  },
-  {
-    developer: "DEV005",
-    sessions: 1,
-    interruptions: 0,
-    focusRatio: 100,
-    uninterruptedSeconds: 1502,
-    contextSwitches: 0,
-  },
-];
-
-const developerFocusClassification = developerFlowData.map((item) => ({
-  ...item,
-  classification:
-    item.focusRatio >= 80
-      ? "High Focus"
-      : item.focusRatio >= 50
-        ? "Moderate Focus"
-        : "Low Focus",
-}));
-
-const focusClassificationCounts = [
-  {
-    label: "High Focus",
-    count: developerFocusClassification.filter(
-      (item) => item.classification === "High Focus"
-    ).length,
-    style: "focus-high",
-  },
-  {
-    label: "Moderate Focus",
-    count: developerFocusClassification.filter(
-      (item) => item.classification === "Moderate Focus"
-    ).length,
-    style: "focus-moderate",
-  },
-  {
-    label: "Low Focus",
-    count: developerFocusClassification.filter(
-      (item) => item.classification === "Low Focus"
-    ).length,
-    style: "focus-low",
-  },
-];
-const cognitiveLoadData = [
-  { developer: "DEV001", interruptionFrequency: 1.77, averageInterruption: 120, codingTimeLost: 9.36, classification: "Low Cognitive Load" },
-  { developer: "DEV002", interruptionFrequency: 0, averageInterruption: 0, codingTimeLost: 0, classification: "Low Cognitive Load" },
-  { developer: "DEV005", interruptionFrequency: 0, averageInterruption: 0, codingTimeLost: 0, classification: "Low Cognitive Load" },
-];
-
-const cognitiveLoadCounts = [
-  { label: "High Cognitive Load", count: cognitiveLoadData.filter(item => item.classification === "High Cognitive Load").length, style: "load-high" },
-  { label: "Moderate Cognitive Load", count: cognitiveLoadData.filter(item => item.classification === "Moderate Cognitive Load").length, style: "load-moderate" },
-  { label: "Low Cognitive Load", count: cognitiveLoadData.filter(item => item.classification === "Low Cognitive Load").length, style: "load-low" },
-];
-const focusComparison = developerFlowData.map((item) => ({
-  developer: item.developer,
-  "Focus Ratio": item.focusRatio,
-}));
-
-const dailyFocusTrend = [
-  { date: "Dec 16", "Focus Ratio": 93.33 },
-  { date: "Dec 17", "Focus Ratio": 95.42 },
-  { date: "Dec 22", "Focus Ratio": 96.39 },
-];
-
-const developerProductivityComparison = developerFlowData.map((item) => ({
-  developer: item.developer,
-  "Uninterrupted Hours": Number((item.uninterruptedSeconds / 3600).toFixed(2)),
-}));
 const hourlyInterruptions = [
   { hour: "02:00", Interruptions: 1 },
   { hour: "05:00", Interruptions: 2 },
@@ -204,6 +84,161 @@ function formatDuration(seconds) {
 }
 
 function App() {
+  const [dashboardData, setDashboardData] = useState(null);
+  const [apiLoading, setApiLoading] = useState(true);
+  const [apiError, setApiError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    getDashboardOverview()
+      .then((data) => {
+        if (active) {
+          setDashboardData(data);
+          setApiError("");
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setApiError(error.message || "Unable to load dashboard data.");
+        }
+      })
+      .finally(() => {
+        if (active) setApiLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const flowRows = dashboardData?.developers ?? [];
+  const dailyRows = dashboardData?.daily_trends ?? [];
+  const cognitiveRows = dashboardData?.cognitive_load ?? [];
+  const focusRows = dashboardData?.focus_classification ?? [];
+
+  const metrics = [
+    {
+      label: "Total Developer Events",
+      value: String(dashboardData?.metrics?.total_developer_events ?? 0),
+      description: "Events across available developers",
+      icon: "EV",
+      category: "Data Volume",
+      style: "metric-blue",
+    },
+    {
+      label: "Total Coding Duration",
+      value: `${((dashboardData?.metrics?.total_coding_duration_seconds ?? 0) / 3600).toFixed(2)} hrs`,
+      description: "Recorded coding activity",
+      icon: "CD",
+      category: "Productivity",
+      style: "metric-green",
+    },
+    {
+      label: "Average Focus Ratio",
+      value: `${(dashboardData?.metrics?.average_focus_ratio_percent ?? 0).toFixed(2)}%`,
+      description: "Uninterrupted coding percentage",
+      icon: "FO",
+      category: "Focus",
+      style: "metric-purple",
+    },
+    {
+      label: "Context Switches / Hour",
+      value: String(dashboardData?.metrics?.context_switches_per_coding_hour ?? 0),
+      description: "Average switches per coding hour",
+      icon: "CS",
+      category: "Interruptions",
+      style: "metric-orange",
+    },
+  ];
+
+  const developerFlowData = flowRows.map((item) => ({
+    developer: item.developer_id,
+    sessions: Number(item.total_sessions ?? 0),
+    interruptions: Number(item.interruption_count ?? 0),
+    focusRatio: Number(item.focus_ratio_percent ?? 0),
+    uninterruptedSeconds: Number(item.uninterrupted_coding_seconds ?? 0),
+    contextSwitches: Number(item.context_switches_per_coding_hour ?? 0),
+  }));
+
+  const developerFocusClassification = focusRows.map((item) => ({
+    developer: item.developer_id,
+    focusRatio: Number(item.focus_ratio_percent ?? 0),
+    classification: item.focus_classification,
+  }));
+
+  const focusClassificationCounts = [
+    {
+      label: "High Focus",
+      count: developerFocusClassification.filter(
+        (item) => item.classification === "High Focus"
+      ).length,
+      style: "focus-high",
+    },
+    {
+      label: "Moderate Focus",
+      count: developerFocusClassification.filter(
+        (item) => item.classification === "Moderate Focus"
+      ).length,
+      style: "focus-moderate",
+    },
+    {
+      label: "Low Focus",
+      count: developerFocusClassification.filter(
+        (item) => item.classification === "Low Focus"
+      ).length,
+      style: "focus-low",
+    },
+  ];
+
+  const cognitiveLoadData = cognitiveRows.map((item) => ({
+    developer: item.developer_id,
+    interruptionFrequency: Number(item.interruption_frequency_per_hour ?? 0),
+    averageInterruption: Number(item.average_interruption_duration_seconds ?? 0),
+    codingTimeLost: Number(item.coding_time_lost_percent ?? 0),
+    classification: item.cognitive_load_classification,
+  }));
+
+  const cognitiveLoadCounts = [
+    {
+      label: "High Cognitive Load",
+      count: cognitiveLoadData.filter(
+        (item) => item.classification === "High Cognitive Load"
+      ).length,
+      style: "load-high",
+    },
+    {
+      label: "Moderate Cognitive Load",
+      count: cognitiveLoadData.filter(
+        (item) => item.classification === "Moderate Cognitive Load"
+      ).length,
+      style: "load-moderate",
+    },
+    {
+      label: "Low Cognitive Load",
+      count: cognitiveLoadData.filter(
+        (item) => item.classification === "Low Cognitive Load"
+      ).length,
+      style: "load-low",
+    },
+  ];
+
+  const focusComparison = developerFlowData.map((item) => ({
+    developer: item.developer,
+    "Focus Ratio": item.focusRatio,
+  }));
+
+  const dailyFocusTrend = dailyRows.map((item) => ({
+    date: item.event_date,
+    "Focus Ratio": Number(item.focus_ratio_percent ?? 0),
+  }));
+
+  const developerProductivityComparison = developerFlowData.map((item) => ({
+    developer: item.developer,
+    "Uninterrupted Hours": Number(
+      (item.uninterruptedSeconds / 3600).toFixed(2)
+    ),
+  }));
   return (
     <main className="dashboard">
       <header className="dashboard-header">
@@ -219,7 +254,7 @@ function App() {
 
         <div className="header-right">
           <span className="preview-indicator" aria-hidden="true"></span>
-          <span>Dashboard Preview</span>
+          <span>Live Dashboard</span>
         </div>
       </header>
 
@@ -238,6 +273,15 @@ function App() {
         </div>
       </section>
 
+      {apiLoading && (
+        <p role="status" className="flow-note">Loading dashboard analytics...</p>
+      )}
+
+      {apiError && (
+        <p role="alert" className="flow-note">
+          Dashboard API error: {apiError}
+        </p>
+      )}
       <section className="metrics-section" aria-labelledby="metrics-title">
         <div className="section-heading">
           <div>
@@ -312,7 +356,7 @@ function App() {
             <h2 id="flow-title">Advanced Flow-State Analytics</h2>
             <p>Developer focus and context-switching insights from ClickHouse</p>
           </div>
-          <span className="preview-tag">CLICKHOUSE PREVIEW</span>
+          <span className="preview-tag">LIVE API DATA</span>
         </div>
 
         <div className="flow-grid">
@@ -393,7 +437,7 @@ function App() {
             </table>
           </div>
           <p className="flow-note">
-            Preview snapshot from ClickHouse. Interruption overlap is an
+            Developer flow metrics loaded from the dashboard API. Interruption overlap is an
             estimated metric and may double-count overlapping interruption
             intervals.
           </p>
@@ -525,11 +569,11 @@ function App() {
           </div>
           <p className="flow-note">
             Cognitive load uses project-defined thresholds. Values are a
-            ClickHouse preview snapshot, not a live API connection.
+            Live developer analytics loaded from the dashboard API.
           </p>
         </Card>
       </section>
-      <WeeklyAnalytics />
+      <WeeklyAnalytics weeklyTrends={dashboardData?.weekly_trends ?? []} />
 
       <section className="day8-section" aria-labelledby="day8-title">
         <div className="section-heading">
@@ -637,7 +681,7 @@ function App() {
 
       <footer className="dashboard-footer">
         <span>CogniStream ï¿½ Developer Productivity Analytics</span>
-        <span>Dashboard prototype ï¿½ Preview data</span>
+        <span>Connected to FastAPI - Live API data</span>
       </footer>
     </main>
   );
