@@ -5,6 +5,7 @@ import logging
 import re
 import uuid
 import sys
+import subprocess
 
 from airflow import DAG
 from airflow.operators.python import PythonOperator
@@ -18,6 +19,20 @@ from cognistream_quality import validate_consolidated_dataset
 logger = logging.getLogger("cognistream.pipeline")
 
 OUTPUT_DIR = Path("/opt/airflow/data/raw")
+
+def run_polars_airflow_processing():
+    """Run the Polars processor on consolidated Airflow events."""
+    processor = Path("/opt/airflow/processing/process_airflow_events.py")
+
+    if not processor.exists():
+        raise FileNotFoundError(f"Polars processor not found: {processor}")
+
+    subprocess.run(
+        [sys.executable, str(processor)],
+        cwd="/opt/airflow",
+        check=True,
+    )
+
 
 REQUIRED_FIELDS = {
     "event_id",
@@ -724,6 +739,11 @@ with DAG(
         },
     )
 
+
+    polars_processing = PythonOperator(
+        task_id="process_events_with_polars",
+        python_callable=run_polars_airflow_processing,
+    )
     pipeline_audit = PythonOperator(
         task_id="generate_pipeline_audit_report",
         python_callable=generate_pipeline_audit_report,
@@ -734,6 +754,6 @@ with DAG(
     )
 
     [github_extraction, slack_extraction, ide_extraction] >> validate_events
-    validate_events >> consolidate_events >> quality_validation >> pipeline_report
+    validate_events >> consolidate_events >> quality_validation >> polars_processing >> pipeline_report
     pipeline_report >> pipeline_audit
 

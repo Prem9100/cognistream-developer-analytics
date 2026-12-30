@@ -1,6 +1,7 @@
 ﻿services:
   airflow:
-    image: apache/airflow:3.1.5
+    build: .
+    image: cognistream-airflow:3.1.5-polars
     container_name: cognistream-airflow
     command: standalone
     ports:
@@ -12,3 +13,4 @@
       - ./airflow/logs:/opt/airflow/logs
       - ./airflow/plugins:/opt/airflow/plugins
       - ./data:/opt/airflow/data
+      - ./processing:/opt/airflow/processing
