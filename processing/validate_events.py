@@ -43,19 +43,24 @@ def validate_event_dataframe(df: pl.DataFrame) -> pl.DataFrame:
 
     df = df.select(REQUIRED_COLUMNS)
 
-    # Standardize text values.
+    # Standardize text values in one Polars operation.
     df = df.with_columns([
         pl.col(column).cast(pl.String).str.strip_chars()
         for column in TEXT_COLUMNS
     ])
 
-    # Reject null and blank required values.
-    if df.null_count().sum_horizontal()[0] > 0:
+    # Check null values across all required columns.
+    null_counts = df.null_count().row(0)
+    if any(count > 0 for count in null_counts):
         raise ValueError("Null values found in required event data.")
 
-    for column in TEXT_COLUMNS:
-        if df.filter(pl.col(column) == "").height > 0:
-            raise ValueError(f"Empty values found in {column}.")
+    # Check blank text values using one combined expression.
+    blank_condition = pl.any_horizontal([
+        pl.col(column) == "" for column in TEXT_COLUMNS
+    ])
+
+    if df.filter(blank_condition).height > 0:
+        raise ValueError("Empty values found in required text columns.")
 
     # Validate duration values.
     try:
