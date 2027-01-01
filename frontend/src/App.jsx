@@ -4,7 +4,6 @@ import {
   AreaChart,
   BarChart,
   Card,
-  DonutChart,
   Metric,
   Text,
   Title,
@@ -13,71 +12,6 @@ import {
 import "./App.css";
 import WeeklyAnalytics from "./components/WeeklyAnalytics";
 
-const weeklyFocus = [
-  { day: "Mon", Focus: 5.2, Interruptions: 2.1 },
-  { day: "Tue", Focus: 6.1, Interruptions: 1.8 },
-  { day: "Wed", Focus: 4.5, Interruptions: 3.2 },
-  { day: "Thu", Focus: 6.8, Interruptions: 1.5 },
-  { day: "Fri", Focus: 5.7, Interruptions: 2.4 },
-  { day: "Sat", Focus: 3.2, Interruptions: 2.8 },
-  { day: "Sun", Focus: 2.5, Interruptions: 1.2 },
-];
-
-const sourceData = [
-  { source: "IDE", events: 42 },
-  { source: "GitHub", events: 28 },
-  { source: "Slack", events: 30 },
-];
-
-const activityData = [
-  { day: "Mon", Coding: 18, Slack: 12, GitHub: 8 },
-  { day: "Tue", Coding: 22, Slack: 10, GitHub: 12 },
-  { day: "Wed", Coding: 15, Slack: 18, GitHub: 9 },
-  { day: "Thu", Coding: 25, Slack: 8, GitHub: 14 },
-  { day: "Fri", Coding: 20, Slack: 13, GitHub: 11 },
-];
-
-const hourlyInterruptions = [
-  { hour: "02:00", Interruptions: 1 },
-  { hour: "05:00", Interruptions: 2 },
-  { hour: "06:00", Interruptions: 1 },
-  { hour: "10:00", Interruptions: 1 },
-  { hour: "12:00", Interruptions: 4 },
-  { hour: "13:00", Interruptions: 1 },
-  { hour: "14:00", Interruptions: 1 },
-  { hour: "21:00", Interruptions: 1 },
-];
-
-const recentActivities = [
-  {
-    developer: "DEV001",
-    activity: "Completed coding session",
-    source: "IDE",
-    time: "09:30 AM",
-    status: "Focused",
-  },
-  {
-    developer: "DEV002",
-    activity: "Received Slack notification",
-    source: "SLACK",
-    time: "10:15 AM",
-    status: "Interrupted",
-  },
-  {
-    developer: "DEV003",
-    activity: "Created a GitHub commit",
-    source: "GITHUB",
-    time: "11:00 AM",
-    status: "Completed",
-  },
-  {
-    developer: "DEV001",
-    activity: "Switched development task",
-    source: "IDE",
-    time: "11:45 AM",
-    status: "Context Switch",
-  },
-];
 
 function formatDuration(seconds) {
   return `${(seconds / 3600).toFixed(2)} hrs`;
@@ -239,6 +173,32 @@ function App() {
       (item.uninterruptedSeconds / 3600).toFixed(2)
     ),
   }));
+
+  const dailyActivityData = dailyRows.map((item) => ({
+    date: item.event_date,
+    Coding: Number(item.coding_events ?? 0),
+    Interruptions: Number(item.interruption_count ?? 0),
+    Commits: Number(item.commit_count ?? 0),
+  }));
+
+  const dailyDurationData = dailyRows.map((item) => ({
+    date: item.event_date,
+    "Coding Hours": Number(item.coding_hours ?? 0),
+    "Interruption Hours": Number(
+      ((item.interruption_duration_seconds ?? 0) / 3600).toFixed(2)
+    ),
+  }));
+
+  const sessionActivityData = (dashboardData?.sessions ?? []).map((item) => ({
+    developer: item.developer_id,
+    session: item.session_id,
+    codingEvents: Number(item.coding_events ?? 0),
+    interruptions: Number(item.interruption_count ?? 0),
+    commits: Number(item.commit_count ?? 0),
+    focusRatio: Number(item.focus_ratio_percent ?? 0),
+    codingHours: Number(((item.coding_duration_seconds ?? 0) / 3600).toFixed(2)),
+  }));
+
   return (
     <main className="dashboard">
       <header className="dashboard-header">
@@ -269,7 +229,7 @@ function App() {
 
         <div className="date-label">
           <span className="sample-dot" aria-hidden="true"></span>
-          Sample Data ï¿½ This Week
+          Live Developer Analytics
         </div>
       </section>
 
@@ -316,15 +276,15 @@ function App() {
       <section className="charts-grid" aria-label="Focus and source analytics">
         <Card className="chart-card">
           <div className="card-heading">
-            <Title>Weekly Focus vs Interruptions</Title>
-            <Text>Daily developer focus hours and interrupted hours</Text>
+            <Title>Daily Coding vs Interruption Duration</Title>
+            <Text>Recorded daily coding and interruption duration</Text>
           </div>
 
           <AreaChart
             className="chart"
-            data={weeklyFocus}
-            index="day"
-            categories={["Focus", "Interruptions"]}
+            data={dailyDurationData}
+            index="date"
+            categories={["Coding Hours", "Interruption Hours"]}
             colors={["emerald", "rose"]}
             valueFormatter={(value) => `${value} hrs`}
             showLegend={true}
@@ -334,15 +294,15 @@ function App() {
 
         <Card className="chart-card">
           <div className="card-heading">
-            <Title>Activity by Source</Title>
-            <Text>Distribution of developer events</Text>
+            <Title>Daily Developer Events</Title>
+            <Text>Coding events, interruptions and commits</Text>
           </div>
 
-          <DonutChart
-            className="donut-chart"
-            data={sourceData}
-            category="events"
-            index="source"
+          <BarChart
+            className="chart"
+            data={dailyActivityData}
+            categories={["Coding", "Interruptions", "Commits"]}
+            index="date"
             colors={["blue", "violet", "amber"]}
             showLabel={true}
             showTooltip={true}
@@ -383,14 +343,14 @@ function App() {
 
           <Card className="chart-card">
             <div className="card-heading">
-              <Title>Hourly Interruption Trends</Title>
-              <Text>Interruption events grouped by UTC hour</Text>
+              <Title>Daily Interruption Trends</Title>
+              <Text>Actual interruption counts by recorded date</Text>
             </div>
 
             <BarChart
               className="chart"
-              data={hourlyInterruptions}
-              index="hour"
+              data={dailyActivityData}
+              index="date"
               categories={["Interruptions"]}
               colors={["rose"]}
               showLegend={false}
@@ -455,7 +415,7 @@ function App() {
             </h2>
             <p>Developer categories based on calculated focus ratio</p>
           </div>
-          <span className="preview-tag">FOCUS CLASSIFICATION PREVIEW</span>
+          <span className="preview-tag">LIVE API DATA</span>
         </div>
 
         <div className="classification-summary-grid">
@@ -506,7 +466,7 @@ function App() {
           </table>
           <p className="flow-note">
             Classification uses project-defined focus ratio thresholds.
-            Values shown here use preview data.
+            Classification values are loaded from the dashboard API.
           </p>
         </Card>
       </section>
@@ -516,7 +476,7 @@ function App() {
             <h2 id="cognitive-load-title">Developer Cognitive Load Analytics</h2>
             <p>Interruption frequency, interruption duration and coding time lost</p>
           </div>
-          <span className="preview-tag">DAY 10 PREVIEW</span>
+          <span className="preview-tag">LIVE API DATA</span>
         </div>
 
         <div className="classification-summary-grid">
@@ -581,7 +541,7 @@ function App() {
             <h2 id="day8-title">Daily Productivity Insights</h2>
             <p>Focus trends and uninterrupted coding time by developer</p>
           </div>
-          <span className="preview-tag">DAY 8 PREVIEW</span>
+          <span className="preview-tag">LIVE API DATA</span>
         </div>
 
         <div className="day8-grid">
@@ -623,22 +583,22 @@ function App() {
         </div>
 
         <p className="flow-note">
-          Preview data only. Daily focus trend values shown here are for DEV001.
+          Daily productivity values are loaded from the dashboard API.
         </p>
       </section>
 
 <section className="lower-grid" aria-label="Activity details">
         <Card className="chart-card">
           <div className="card-heading">
-            <Title>Developer Activity</Title>
-            <Text>Daily activity across different sources</Text>
+            <Title>Daily Developer Event Activity</Title>
+            <Text>Recorded coding, interruption and commit counts</Text>
           </div>
 
           <BarChart
             className="chart"
-            data={activityData}
-            index="day"
-            categories={["Coding", "Slack", "GitHub"]}
+            data={dailyActivityData}
+            index="date"
+            categories={["Coding", "Interruptions", "Commits"]}
             colors={["emerald", "rose", "blue"]}
             showLegend={true}
             showGridLines={true}
@@ -648,39 +608,33 @@ function App() {
         <Card className="activity-card">
           <div className="card-heading">
             <Title>Recent Developer Activity</Title>
-            <Text>Latest sample events</Text>
+            <Text>Recorded developer session summaries</Text>
           </div>
 
           <div className="activity-list">
-            {recentActivities.map((item) => (
-              <div
-                className="activity-item"
-                key={`${item.developer}-${item.activity}`}
-              >
-                <div className="activity-details">
-                  <strong>{item.developer}</strong>
-                  <span>{item.activity}</span>
-                  <small>{item.source}</small>
+            {sessionActivityData.length === 0 ? (
+              <p className="flow-note">No session records are currently available.</p>
+            ) : (
+              sessionActivityData.map((item) => (
+                <div className="activity-item" key={`${item.developer}-${item.session}`}>
+                  <div className="activity-details">
+                    <strong>{item.developer}</strong>
+                    <span>Session: {item.session}</span>
+                    <small>{item.codingEvents} coding events · {item.commits} commits</small>
+                  </div>
+                  <div className="activity-meta">
+                    <span className="status status-focused">{item.focusRatio.toFixed(2)}% Focus</span>
+                    <small>{item.interruptions} interruptions</small>
+                  </div>
                 </div>
-
-                <div className="activity-meta">
-                  <span
-                    className={`status status-${item.status
-                      .toLowerCase()
-                      .replaceAll(" ", "-")}`}
-                  >
-                    {item.status}
-                  </span>
-                  <small>{item.time}</small>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </Card>
       </section>
 
       <footer className="dashboard-footer">
-        <span>CogniStream ï¿½ Developer Productivity Analytics</span>
+        <span>CogniStream Ã¯Â¿Â½ Developer Productivity Analytics</span>
         <span>Connected to FastAPI - Live API data</span>
       </footer>
     </main>
